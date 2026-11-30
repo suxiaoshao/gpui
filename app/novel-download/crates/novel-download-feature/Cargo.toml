@@ -31,7 +31,7 @@ scraper = "0.29.0"
 # async
 futures = "0.3.34"
 async-stream = "0.3.6"
-async-compat = "0.2.6"
+async-compat = "0.2.7"
 smol = "2.0.2"
 tempfile = "3.27.0"
 

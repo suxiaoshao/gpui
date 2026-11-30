@@ -155,8 +155,7 @@ fn has_supported_origin(input: &str) -> bool {
 }
 
 fn parse_info_path(path: &str) -> Option<&str> {
-    let novel_id = path.strip_prefix("/info_")?;
-    let novel_id = novel_id.strip_suffix('/').unwrap_or(novel_id);
+    let novel_id = path.strip_prefix("/info_")?.trim_suffix('/');
     is_identifier(novel_id).then_some(novel_id)
 }
 

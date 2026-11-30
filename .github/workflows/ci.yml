@@ -89,7 +89,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            runs_on: macos-latest
+            runs_on: xcode-27
             command: nix develop --command
             timeout_minutes: 60
           - name: Linux
@@ -116,6 +116,8 @@ jobs:
       - name: Ensure Xcode Metal compiler
         if: ${{ needs.changes.outputs.run != 'false' && runner.os == 'macOS' }}
         run: |
+          sudo /usr/bin/xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          /usr/bin/xcodebuild -version
           if ! /usr/bin/xcrun metal --version; then
             /usr/bin/xcodebuild -downloadComponent MetalToolchain
           fi
@@ -131,7 +133,7 @@ jobs:
 
       - name: Install Nix
         if: ${{ needs.changes.outputs.run != 'false' && runner.os != 'Windows' }}
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Install pinned Rust on Windows
         if: ${{ needs.changes.outputs.run != 'false' && runner.os == 'Windows' }}
@@ -162,5 +164,5 @@ jobs:
         run: ${{ matrix.command }} cargo test --workspace --locked
 
       - name: Cargo clippy
-        if: ${{ needs.changes.outputs.run != 'false' && matrix.runs_on == 'macos-latest' }}
+        if: ${{ needs.changes.outputs.run != 'false' && runner.os == 'macOS' }}
         run: ${{ matrix.command }} cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

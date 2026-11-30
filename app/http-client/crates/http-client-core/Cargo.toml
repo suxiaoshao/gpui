@@ -6,18 +6,18 @@ publish = false
 
 [dependencies]
 
-url = "2.5.8"
+url = "2.5.9"
 http = "1.5.0"
-mime = "0.3.17"
+mime = "0.3.18"
 async-channel = "2.5.0"
-async-compression = { version = "0.4.52", default-features = false, features = [
+async-compression = { version = "0.4.54", default-features = false, features = [
   "tokio",
   "brotli",
   "gzip",
   "zlib",
   "zstd",
 ] }
-bytes = "1.12.1"
+bytes = "1.12.2"
 encoding_rs = "0.8.44"
 futures-util = "0.3.34"
 reqwest = { version = "0.13.5", default-features = false, features = [

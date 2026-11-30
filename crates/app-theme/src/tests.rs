@@ -829,10 +829,9 @@ fn generated_material_theme_uses_translucent_selection_tokens() {
 
 #[test]
 fn generated_material_non_button_colors_match_baseline() {
-    // GPUI Kit 0.6.4 removes tiles.background and renames chart_bullish /
-    // chart_bearish to chart.bullish / chart.bearish. Values stay unchanged;
-    // hashes follow the released schema field order. GPUI Kit 0.7.0 adds
-    // chart.grid, left unset here so the component derives it from the border.
+    // Keep the existing Material palette baseline. Kit derives chart grid and
+    // list match colors from the current theme when these newer fields are unset.
+    let kit_defaults = ["chart.grid", "list.highlight.foreground"];
     for (mode, expected_hash) in [
         (ComponentThemeMode::Light, 0x2d900db8c8d282e7_u64),
         (ComponentThemeMode::Dark, 0x6d54aabe0844e794_u64),
@@ -840,8 +839,11 @@ fn generated_material_non_button_colors_match_baseline() {
         let config = generated_theme_config(TEST_THEME_COLOR, mode).expect("material theme");
         let mut value = serde_json::to_value(&config.colors).expect("serialize colors");
         let object = value.as_object_mut().expect("colors object");
-        assert_eq!(object.get("chart.grid"), Some(&serde_json::Value::Null));
-        object.retain(|key, _| !key.starts_with("button.") && key != "chart.grid");
+        for field in kit_defaults {
+            assert_eq!(object.get(field), Some(&serde_json::Value::Null));
+        }
+        object
+            .retain(|key, _| !key.starts_with("button.") && !kit_defaults.contains(&key.as_str()));
         let bytes = serde_json::to_vec(&value).expect("serialize baseline");
         let hash = bytes
             .into_iter()

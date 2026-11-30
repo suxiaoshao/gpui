@@ -17,12 +17,12 @@ gpui-tokio.workspace = true
 fluent-bundle = "0.16.0"
 unic-langid = "0.9.6"
 
-url = "2.5.8"
+url = "2.5.9"
 http = "1.5.0"
-mime = "0.3.17"
+mime = "0.3.18"
 mime_guess = "2.0.5"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
-bytes = "1.12.1"
+bytes = "1.12.2"
 thiserror = "2.0.21"
 
 # log
