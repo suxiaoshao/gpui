@@ -91,7 +91,7 @@ impl ContentDecoder {
                     Box::pin(decoder)
                 }
                 ContentEncoding::Zstd => {
-                    let mut decoder = ZstdDecoder::new(BufReader::new(reader));
+                    let mut decoder = ZstdDecoder::new_for_http(BufReader::new(reader));
                     decoder.multiple_members(true);
                     Box::pin(decoder)
                 }
@@ -554,6 +554,48 @@ mod tests {
             assert_eq!(memory(&body), source);
             assert_eq!(body.body_decoding, BodyDecoding::Decoded);
         }
+    }
+
+    #[tokio::test]
+    async fn zstd_decodes_concatenated_frames() {
+        let mut encoded = zstd(b"first").await;
+        encoded.extend(zstd(b" second").await);
+        let mut headers = HeaderMap::new();
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("zstd"));
+
+        let body = collect(headers, encoded).await;
+        assert_eq!(memory(&body), b"first second");
+    }
+
+    #[tokio::test]
+    async fn zstd_rejects_windows_larger_than_eight_mib() {
+        use async_compression::{Level, zstd::CParameter};
+
+        let mut encoder = ZstdEncoder::with_quality_and_params(
+            Vec::new(),
+            Level::Default,
+            &[
+                CParameter::window_log(24),
+                CParameter::content_size_flag(false),
+            ],
+        );
+        let chunk = vec![0; 1024 * 1024];
+        for _ in 0..17 {
+            encoder.write_all(&chunk).await.unwrap();
+        }
+        encoder.shutdown().await.unwrap();
+        let encoded = Bytes::from(encoder.into_inner());
+        let mut headers = HeaderMap::new();
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("zstd"));
+
+        let error = collect_response_body(
+            &headers,
+            stream::iter([Ok::<_, TestReadProblem>(encoded)]),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), RequestProblemKind::ResponseBodyDecode);
     }
 
     #[tokio::test]
