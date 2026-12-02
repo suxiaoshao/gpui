@@ -8,6 +8,8 @@ pub(crate) enum FetchError {
     HeaderParse(#[from] reqwest::header::InvalidHeaderValue),
     #[error("请求错误:{}",.0)]
     Request(#[from] reqwest::Error),
+    #[error("响应体超过 {0} 字节")]
+    BodyTooLarge(usize),
     #[error("desc 解析错误")]
     DescParse,
     #[error("href 解析错误")]

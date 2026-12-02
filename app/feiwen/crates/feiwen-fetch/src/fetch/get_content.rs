@@ -3,8 +3,10 @@ use reqwest::{
     header::{ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, COOKIE, PRAGMA, REFERER, USER_AGENT},
 };
 
-use crate::errors::FetchResult;
+use crate::errors::{FetchError, FetchResult};
 use tracing::{Level, event};
+
+const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) async fn get_content(
     url: &str,
@@ -18,7 +20,7 @@ pub(crate) async fn get_content(
         has_cookie = !cookies.is_empty(),
         "sending feiwen page request"
     );
-    let response = client
+    let mut response = client
         .get(url)
         .header(COOKIE, cookies)
         .header(
@@ -51,7 +53,24 @@ pub(crate) async fn get_content(
         status = %status,
         "feiwen page request completed"
     );
-    let body = response.text().await?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_BODY_BYTES as u64)
+    {
+        return Err(FetchError::BodyTooLarge(MAX_BODY_BYTES));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if chunk.len() > MAX_BODY_BYTES - bytes.len() {
+            return Err(FetchError::BodyTooLarge(MAX_BODY_BYTES));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    // Decode the bounded body with reqwest's existing charset and BOM handling.
+    let (parts, _) = http::Response::<reqwest::Body>::from(response).into_parts();
+    let body = reqwest::Response::from(http::Response::from_parts(parts, bytes))
+        .text()
+        .await?;
     event!(
         Level::INFO,
         page,

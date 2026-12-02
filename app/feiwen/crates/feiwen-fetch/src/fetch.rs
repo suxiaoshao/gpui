@@ -1,6 +1,8 @@
 use std::fmt;
 
-use reqwest::Client;
+use std::time::Duration;
+
+use reqwest::{Client, ClientBuilder};
 
 use crate::{
     errors::{FetchError, FetchResult},
@@ -12,6 +14,14 @@ use self::parse_novel::parse_page;
 
 mod get_content;
 pub(crate) mod parse_novel;
+
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+pub(super) fn client_builder(request_timeout: Duration) -> ClientBuilder {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(request_timeout)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FetchErrorKind {
@@ -60,7 +70,9 @@ pub(crate) fn classify_error(error: &FetchError) -> FetchErrorKind {
         FetchError::Data(
             feiwen_data::FeiwenError::DuckDb(_) | feiwen_data::FeiwenError::Pool(_),
         ) => FetchErrorKind::Database,
-        FetchError::HeaderParse(_) | FetchError::Request(_) => FetchErrorKind::Network,
+        FetchError::HeaderParse(_) | FetchError::Request(_) | FetchError::BodyTooLarge(_) => {
+            FetchErrorKind::Network
+        }
         FetchError::DescParse
         | FetchError::FetchBlocked
         | FetchError::FetchLogin

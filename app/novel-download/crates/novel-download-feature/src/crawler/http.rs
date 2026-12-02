@@ -2,9 +2,12 @@ use std::{future::Future, num::NonZeroU8, time::Duration};
 
 use reqwest::{StatusCode, Url, redirect};
 
-use crate::errors::HttpProblem;
+use crate::errors::{HttpCause, HttpProblem};
 
 const ZGZL_HOST: &str = "m.zgzl.net";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const DEFAULT_ATTEMPTS: NonZeroU8 = NonZeroU8::new(3).expect("three is non-zero");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,10 +37,9 @@ pub(crate) struct HttpClient {
 
 impl HttpClient {
     pub(crate) fn new() -> Result<Self, HttpProblem> {
-        let client = reqwest::Client::builder()
-            .redirect(redirect_policy())
+        let client = client_builder(REQUEST_TIMEOUT)
             .build()
-            .map_err(|source| HttpProblem::new(root_url(), 1, source))?;
+            .map_err(|source| HttpProblem::new(root_url(), 1, source.into()))?;
 
         Ok(Self {
             client,
@@ -50,18 +52,13 @@ impl HttpClient {
         let request_url = url.clone();
         let result = retry_with(
             self.retry,
-            is_transient_http_error,
+            |cause| matches!(cause, HttpCause::Request(error) if is_transient_http_error(error)),
             move || {
                 let client = client.clone();
                 let url = request_url.clone();
                 async move {
-                    client
-                        .get(url)
-                        .send()
-                        .await?
-                        .error_for_status()?
-                        .text()
-                        .await
+                    let response = client.get(url).send().await?.error_for_status()?;
+                    read_text(response).await
                 }
             },
             |delay| async move {
@@ -72,6 +69,35 @@ impl HttpClient {
 
         result.map_err(|failure| HttpProblem::new(url.clone(), failure.attempts, failure.error))
     }
+}
+
+fn client_builder(request_timeout: Duration) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(request_timeout)
+        .redirect(redirect_policy())
+}
+
+async fn read_text(mut response: reqwest::Response) -> Result<String, HttpCause> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_BODY_BYTES as u64)
+    {
+        return Err(HttpCause::BodyTooLarge(MAX_BODY_BYTES));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if chunk.len() > MAX_BODY_BYTES - bytes.len() {
+            return Err(HttpCause::BodyTooLarge(MAX_BODY_BYTES));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    // Decode the bounded body with reqwest's existing charset and BOM handling.
+    let (parts, _) = http::Response::<reqwest::Body>::from(response).into_parts();
+    let body = reqwest::Response::from(http::Response::from_parts(parts, bytes))
+        .text()
+        .await?;
+    Ok(body)
 }
 
 fn redirect_policy() -> redirect::Policy {
@@ -150,11 +176,48 @@ fn root_url() -> Url {
 
 #[cfg(test)]
 mod tests {
+    use std::error::Error as _;
     use std::{cell::Cell, num::NonZeroU8, rc::Rc, time::Duration};
 
     use reqwest::{StatusCode, Url};
 
-    use super::{RetryPolicy, is_allowed_redirect_target, is_transient_status, retry_with};
+    use super::{
+        HttpCause, HttpClient, RetryPolicy, client_builder, is_allowed_redirect_target,
+        is_transient_status, retry_with,
+    };
+
+    #[tokio::test]
+    async fn stalled_response_retries_until_the_default_attempt_limit() {
+        let server = http_client_test_server::TestServer::spawn().await.unwrap();
+        let url = server
+            .respond_url(&http_client_test_server::RespondSpec {
+                delay_before_headers_ms: 5_000,
+                ..Default::default()
+            })
+            .unwrap()
+            .parse()
+            .unwrap();
+        let client = HttpClient {
+            client: client_builder(Duration::from_millis(200))
+                .no_proxy()
+                .build()
+                .unwrap(),
+            retry: RetryPolicy::standard(),
+        };
+        let problem = tokio::time::timeout(Duration::from_secs(5), client.get_text(&url))
+            .await
+            .expect("the download should reach its own retry limit")
+            .unwrap_err();
+        assert!(
+            problem
+                .to_string()
+                .starts_with("HTTP request failed after 3 attempt(s)")
+        );
+        assert!(matches!(
+            problem.source().and_then(|source| source.downcast_ref::<HttpCause>()),
+            Some(HttpCause::Request(error)) if error.is_timeout()
+        ));
+    }
 
     #[test]
     fn retry_sleeps_only_between_transient_failures() {

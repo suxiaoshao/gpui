@@ -3135,6 +3135,7 @@ name = "feiwen-fetch"
 version = "0.1.0"
 dependencies = [
  "app-i18n",
+ "async-channel",
  "async-compat",
  "duckdb",
  "feiwen-data",
@@ -3144,11 +3145,12 @@ dependencies = [
  "gpui-lucide",
  "gpui-operation",
  "gpui-store",
+ "http",
  "nom",
- "r2d2",
  "reqwest",
  "scraper",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "url",
 ]
@@ -6900,11 +6902,14 @@ dependencies = [
  "gpui-form-gpui-component",
  "gpui-kit",
  "gpui-operation",
+ "http",
+ "http-client-test-server",
  "reqwest",
  "scraper",
  "smol",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "unic-langid",
 ]
