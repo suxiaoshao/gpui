@@ -451,8 +451,9 @@ impl<M: FormSchema> Form<M> {
         self.topology.commit(edit);
         let after = self.topology.dynamic_addresses();
         let retired = difference(&before, &after);
-        let structure_changed =
-            before.iter().collect::<HashSet<_>>() != after.iter().collect::<HashSet<_>>();
+        // Dynamic addresses are unique index keys. If none retired, only additions
+        // can change the count.
+        let structure_changed = !retired.is_empty() || before.len() != after.len();
         self.refresh_validation(std::slice::from_ref(&address));
         self.publish_model(
             ModelChangeKind::Edit,
@@ -1140,6 +1141,7 @@ impl<M: FormSchema> Form<M> {
 }
 
 fn difference(before: &[CanonicalAddress], after: &[CanonicalAddress]) -> Vec<CanonicalAddress> {
+    let after = after.iter().collect::<HashSet<_>>();
     before
         .iter()
         .filter(|address| !after.contains(address))

@@ -326,6 +326,11 @@ let subscription = cx.subscribe(&form, |_, _, event, cx| {
 });
 ```
 
+When setting a value changes the topology inside it, `structure_changed()`
+is true for the replaced path, its ancestors, and its descendants. An in-place
+collection edit, such as appending or reordering, reports structure changes on
+the collection and its ancestors.
+
 `PathImpact` also reports retirement. Validation-only changes arrive separately
 as `FormEvent::ValidationChanged`; they do not mean that a native control value
 must be set again.

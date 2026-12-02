@@ -420,6 +420,9 @@ let subscription = cx.subscribe(&query_form, |_, _, event, cx| {
 structure 是否变化、是否 retire。event 不带 control origin 或实现 identity：控件已经自行处理同步，其他 owner
 只消费与自己 target 有关的语义效果。
 
+子树替换改变动态拓扑时，替换路径、其祖先和后代的 `structure_changed()` 都返回 true。
+原地集合编辑会在集合路径及其祖先上报告结构变化。
+
 ## 相关文档
 
 - [README](../README.zh-CN.md)
