@@ -164,5 +164,5 @@ jobs:
         run: ${{ matrix.command }} cargo test --workspace --locked
 
       - name: Cargo clippy
-        if: ${{ needs.changes.outputs.run != 'false' && runner.os == 'macOS' }}
+        if: ${{ needs.changes.outputs.run != 'false' }}
         run: ${{ matrix.command }} cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

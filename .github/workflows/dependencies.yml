@@ -1,0 +1,72 @@
+name: Dependencies
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # Advisories are published independently of code changes.
+  schedule:
+    - cron: '41 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  cargo-deny:
+    name: Cargo deny (${{ matrix.checks }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        checks: [advisories, bans licenses sources]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A new advisory must not fail unrelated pull requests; it fails main and the
+      # weekly run instead. Pull requests that change dependencies are always gated.
+      - name: Decide whether advisories gate this pull request
+        id: gate
+        if: matrix.checks == 'advisories' && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet "$(git merge-base "$BASE" "$HEAD")" "$HEAD" -- Cargo.lock deny.toml; then
+            echo 'blocking=false' >> "$GITHUB_OUTPUT"
+            echo 'Cargo.lock and deny.toml are unchanged: advisories are informational for this pull request.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up pinned Rust toolchain
+        run: rustup show
+
+      - name: Install cargo-deny
+        env:
+          DENY_VERSION: 0.22.2
+          DENY_SHA256: 9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf
+        run: |
+          name="cargo-deny-$DENY_VERSION-x86_64-unknown-linux-musl"
+          curl --fail --location --silent --show-error --proto '=https' --max-time 120 \
+            --output "$RUNNER_TEMP/$name.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$DENY_VERSION/$name.tar.gz"
+          echo "$DENY_SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - name: cargo deny check ${{ matrix.checks }}
+        continue-on-error: ${{ steps.gate.outputs.blocking == 'false' }}
+        env:
+          CHECKS: ${{ matrix.checks }}
+        run: |
+          read -ra checks <<< "$CHECKS"
+          cargo deny --workspace --locked check "${checks[@]}"

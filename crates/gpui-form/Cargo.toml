@@ -2,6 +2,7 @@
 name = "gpui-form"
 version = "0.1.0"
 edition = "2024"
+publish = false
 
 [package.metadata.cargo-shear]
 # Compiled by the trybuild harness in tests/ui.rs.
