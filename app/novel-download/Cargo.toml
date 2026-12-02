@@ -7,6 +7,7 @@ license = "MIT"
 repository = "https://github.com/suxiaoshao/gpui"
 homepage = "https://github.com/suxiaoshao/gpui"
 edition = "2024"
+publish = false
 
 [package.metadata.bundle]
 name = "Novel Download"

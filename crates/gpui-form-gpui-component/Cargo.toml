@@ -2,6 +2,7 @@
 name = "gpui-form-gpui-component"
 version = "0.1.0"
 edition = "2024"
+publish = false
 
 [dependencies]
 gpui = { workspace = true }
