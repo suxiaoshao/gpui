@@ -85,16 +85,24 @@ impl From<OutputProblem> for DownloadFailure {
 }
 
 #[derive(Debug, Error)]
+pub(crate) enum HttpCause {
+    #[error(transparent)]
+    Request(#[from] reqwest::Error),
+    #[error("response body exceeds {0} bytes")]
+    BodyTooLarge(usize),
+}
+
+#[derive(Debug, Error)]
 #[error("HTTP request failed after {attempts} attempt(s): {url}")]
 pub(crate) struct HttpProblem {
     url: reqwest::Url,
     attempts: u8,
     #[source]
-    source: reqwest::Error,
+    source: HttpCause,
 }
 
 impl HttpProblem {
-    pub(crate) fn new(url: reqwest::Url, attempts: u8, source: reqwest::Error) -> Self {
+    pub(crate) fn new(url: reqwest::Url, attempts: u8, source: HttpCause) -> Self {
         Self {
             url,
             attempts,
@@ -103,7 +111,10 @@ impl HttpProblem {
     }
 
     pub(crate) fn status(&self) -> Option<reqwest::StatusCode> {
-        self.source.status()
+        match &self.source {
+            HttpCause::Request(error) => error.status(),
+            HttpCause::BodyTooLarge(_) => None,
+        }
     }
 }
 

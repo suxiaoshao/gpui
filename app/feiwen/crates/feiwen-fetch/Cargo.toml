@@ -18,20 +18,23 @@ gpui-lucide.workspace = true
 
 # http
 reqwest = {version = "0.13.5",features=["query"]}
+http = "1.5.0"
+
+# async
+async-channel = "2.5.0"
 async-compat = "0.2.7"
+tokio = { version = "1.54.1", features = ["sync", "time"] }
 
 # html
 scraper = "0.29.0"
 nom = "8.0.0"
 url = "2.5.9"
 
-# database
-duckdb = { version = "1.20001.0", features = ["bundled", "parquet", "r2d2"] }
-r2d2 = "0.8.10"
-
 # log
 tracing = "0.1.44"
 
 
 [dev-dependencies]
+duckdb = { version = "1.20001.0", features = ["bundled", "parquet", "r2d2"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "time"] }

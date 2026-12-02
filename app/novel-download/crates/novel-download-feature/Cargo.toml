@@ -24,6 +24,7 @@ reqwest = { version = "0.13.5", features = [
     "query",
     "rustls"
 ], default-features = false }
+http = "1.5.0"
 
 # parser
 scraper = "0.29.0"
@@ -41,3 +42,5 @@ tracing = "0.1.44"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+http-client-test-server = { path = "../../../../crates/http-client-test-server" }
+tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }

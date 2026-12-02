@@ -1,4 +1,6 @@
 mod fetch;
+use std::sync::Arc;
+
 use feiwen_data as store;
 mod errors;
 mod localization;
@@ -24,6 +26,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use gpui_operation::Transition;
 use gpui_store::Store;
+use tokio::sync::Mutex;
 use tracing::{Instrument, Level, event};
 
 mod form;
@@ -48,6 +51,7 @@ const LOG_DETAIL_COLUMN: f32 = 520.;
 
 pub struct FetchView {
     task_state: Store<FetchRun>,
+    fetch_lock: Arc<Mutex<()>>,
     form: Entity<Form<FetchDraft>>,
     log_table: Entity<TableState<FetchLogTableDelegate>>,
     url_input: Entity<InputState>,
@@ -158,6 +162,7 @@ impl FetchView {
 
         Self {
             task_state,
+            fetch_lock: Arc::new(Mutex::new(())),
             form,
             log_table,
             url_input,
@@ -247,11 +252,8 @@ impl FetchView {
         } else {
             None
         };
-        let conn = match database::ready_pool(cx).and_then(|pool| {
-            pool.get()
-                .map_err(feiwen_data::database::DatabaseProblem::new)
-        }) {
-            Ok(conn) => conn,
+        let pool = match database::ready_pool(cx) {
+            Ok(pool) => pool,
             Err(err) => {
                 event!(
                     Level::ERROR,
@@ -341,7 +343,19 @@ impl FetchView {
             "fetch task scheduled"
         );
 
+        let (progress_tx, progress_rx) = async_channel::bounded(1);
+        let (catalog_tx, catalog_rx) = async_channel::bounded(1);
+        // A write already in progress can commit after the fetch is interrupted.
+        cx.to_async()
+            .spawn(async move |cx| {
+                while catalog_rx.recv().await.is_ok() {
+                    cx.update(feiwen_data::catalog::invalidate);
+                }
+            })
+            .detach();
+
         let runner_request = request.clone();
+        let fetch_lock = self.fetch_lock.clone();
         let task = cx.spawn(async move |owner, cx| {
             let span = tracing::info_span!(
                 "feiwen_fetch",
@@ -349,10 +363,29 @@ impl FetchView {
                 end_page = runner_request.end_page,
                 has_cookie = !runner_request.cookie.is_empty()
             );
-            let mut runner = Runner::new(runner_request, owner, conn, cx);
-            Compat::new(async move { runner.run().await })
-                .instrument(span)
-                .await;
+            let worker = cx.background_spawn(
+                Compat::new(async move {
+                    // Wait for synchronous work left by an interrupted run before resuming.
+                    let _guard = fetch_lock.lock().await;
+                    let runner = Runner::new(runner_request, progress_tx, catalog_tx);
+                    runner
+                        .run(pool, fetch::client_builder(fetch::REQUEST_TIMEOUT))
+                        .await;
+                })
+                .instrument(span),
+            );
+            while let Ok(message) = progress_rx.recv().await {
+                if owner
+                    .update(cx, |view, cx| {
+                        view.task_state
+                            .update(cx, |state| state.transition(message));
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            worker.await;
         });
         self.task_state.update(cx, |state| {
             state.transition(FetchMessage::Start {
