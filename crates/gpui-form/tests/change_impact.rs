@@ -411,3 +411,76 @@ fn wrong_session_and_retired_mutations_have_no_visible_side_effects(cx: &mut Tes
     assert_eq!(events.get(), 0);
     assert_eq!(notifications.get(), 0);
 }
+
+#[derive(Clone, Debug, PartialEq, FormSchema)]
+struct Group {
+    #[form(items)]
+    rows: Vec<Row>,
+}
+
+#[derive(Clone, Debug, PartialEq, FormSchema)]
+struct Outer {
+    title: String,
+    #[form(child)]
+    group: Group,
+}
+
+#[gpui::test]
+fn setting_a_value_that_owns_items_reports_structure_and_retired_items(cx: &mut TestAppContext) {
+    let (form, changes) = cx.update(|cx| {
+        let form = cx.new(|_| {
+            Form::new(Outer {
+                title: "unchanged".into(),
+                group: Group {
+                    rows: vec![Row {
+                        value: "first".into(),
+                    }],
+                },
+            })
+        });
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let recorded = changes.clone();
+        cx.subscribe(&form, move |_, event: &FormEvent<Outer>, _| {
+            if let FormEvent::ModelChanged(change) = event {
+                recorded.borrow_mut().push(change.clone());
+            }
+        })
+        .detach();
+        (form, changes)
+    });
+    let rows = Outer::ROOT.then(Outer::GROUP).then(Group::ROWS);
+    let first = cx.update(|cx| rows.items(&form, cx).remove(0));
+    let first_value = first.clone().then(Row::VALUE);
+
+    cx.update(|cx| {
+        assert!(first_value.try_set(&form, "edited".into(), cx).unwrap());
+    });
+    let change = changes.borrow().last().unwrap().clone();
+    assert!(change.impact(&first_value).value_changed());
+    assert!(!change.impact(&rows).structure_changed());
+    assert!(!change.impact(&first).retired());
+
+    changes.borrow_mut().clear();
+    cx.update(|cx| {
+        let replacement = Group {
+            rows: vec![Row { value: "a".into() }, Row { value: "b".into() }],
+        };
+        assert!(Outer::GROUP.set(&form, replacement, cx).unwrap());
+    });
+    assert_eq!(changes.borrow().len(), 1);
+    let change = changes.borrow().last().unwrap().clone();
+    assert_eq!(change.kind(), ModelChangeKind::Edit);
+    assert!(change.impact(&rows).value_changed());
+    assert!(change.impact(&rows).structure_changed());
+    assert!(change.impact(&Outer::GROUP).structure_changed());
+    assert!(change.impact(&Outer::ROOT).structure_changed());
+    assert!(!change.impact(&Outer::TITLE).is_affected());
+    assert!(change.impact(&first_value).structure_changed());
+    assert!(change.impact(&first).retired());
+    let current = cx.update(|cx| rows.items(&form, cx));
+    assert_eq!(current.len(), 2);
+    for item in &current {
+        assert!(change.impact(item).structure_changed());
+        assert!(!change.impact(item).retired());
+    }
+}

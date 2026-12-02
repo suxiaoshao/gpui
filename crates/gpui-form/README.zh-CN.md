@@ -311,6 +311,9 @@ let subscription = cx.subscribe(&form, |_, _, event, cx| {
 });
 ```
 
+整体设置一个值并改变其内部拓扑时，`structure_changed()` 对替换路径、其祖先和后代均返回 true。
+追加或重排等原地集合编辑会在集合路径及其祖先上报告结构变化。
+
 `PathImpact` 也会报告 retirement。仅 validation 的变化以 `FormEvent::ValidationChanged` 单独到达；它不表示
 必须重新设置 native control value。
 

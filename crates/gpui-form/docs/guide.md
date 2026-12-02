@@ -448,6 +448,11 @@ it retired. The event has no control origin or implementation identity: controls
 already handle their own synchronization, and other owners only consume the
 semantic effect relevant to their target.
 
+A subtree replacement that changes dynamic topology reports
+`structure_changed()` for the replaced path, its ancestors, and its descendants.
+In-place collection edits report structure changes on the edited collection
+and its ancestors.
+
 ## Related documentation
 
 - [README](../README.md)

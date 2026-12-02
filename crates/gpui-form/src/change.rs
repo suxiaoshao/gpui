@@ -55,6 +55,11 @@ impl PathImpact {
         self.value_changed
     }
 
+    /// Reports whether this path is structurally affected.
+    ///
+    /// A subtree replacement that changes dynamic topology affects the replaced
+    /// path, its ancestors, and its descendants. In-place collection edits affect
+    /// the edited collection and its ancestors.
     pub const fn structure_changed(self) -> bool {
         self.structure_changed
     }
@@ -83,7 +88,11 @@ pub(crate) enum ValueImpact {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum StructuralImpact {
     None,
+    /// Collections changed in place, affecting each listed collection and its ancestors.
     Roots(Vec<CanonicalAddress>),
+    /// A replaced value whose dynamic topology changed, affecting the
+    /// replacement path, its ancestors, and its descendants.
+    Subtree(CanonicalAddress),
     All,
 }
 
@@ -111,7 +120,7 @@ impl ChangeSet {
             controls: None,
             value: ValueImpact::Scopes(vec![ValueScope::SubtreeReplaced(address.clone())]),
             structure: if structure_changed {
-                StructuralImpact::Roots(vec![address])
+                StructuralImpact::Subtree(address)
             } else {
                 StructuralImpact::None
             },
@@ -181,6 +190,7 @@ impl ChangeSet {
             StructuralImpact::Roots(roots) => {
                 roots.iter().any(|root| target.address.is_prefix_of(root))
             }
+            StructuralImpact::Subtree(root) => intersects(root, &target.address),
         };
         let retired = target.dynamic
             && match &self.retired {
