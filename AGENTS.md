@@ -24,3 +24,5 @@
 - 根据改动选择受影响 crate 的验证；沿用已有覆盖，仅为未覆盖的具体回归风险补测试。删除实现时同步删除其专用测试。
 - Issue、PR 使用 `.github/` 模板，标题说明应用或 crate；PR 描述覆盖分支相对远程最新 `main` 的整体差异，默认普通 PR。
 - 提交和集成遵循实际 hooks 与 `.github/workflows/ci.yml`。macOS / Linux 的工具链与原生依赖集中维护在 `flake.nix` / `flake.lock`，Rust 版本由 `rust-toolchain.toml` 统一声明。
+- 在主检出目录切分支工作。本地 cargo 检查经 MBX 复用共享缓存，任务的日志、截图等记录放在 `build/<任务名>/`，统一沿用仓库的 `target`、`build/` 和 Nix 开发环境；不在 /tmp 建检出或构建目录，不按任务另建 target。需要 git worktree 时先征得用户同意，并复用上述目录；任务合并后删除 worktree 和 `build/<任务名>/`。
+- Feiwen、HTTP Client、Novel Download 只用于验证共享库，不是产品；合并以 CI 和回归测试为准，不要求原生冒烟检查。
