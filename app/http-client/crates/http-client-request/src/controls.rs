@@ -695,7 +695,7 @@ mod tests {
     }
 
     fn open_picker_harness(cx: &mut TestAppContext) -> WindowHandle<PickerHarness> {
-        cx.add_window(|window, cx| PickerHarness::new(window, cx))
+        cx.add_window(PickerHarness::new)
     }
 
     fn picker_entities(

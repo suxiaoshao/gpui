@@ -1376,7 +1376,7 @@ mod tests {
     }
 
     fn open_harness(cx: &mut TestAppContext) -> WindowHandle<ControllerHarness> {
-        cx.add_window(|window, cx| ControllerHarness::new(window, cx))
+        cx.add_window(ControllerHarness::new)
     }
 
     fn only_condition(controller: &AdvancedQueryController) -> &ConditionRow {

@@ -206,7 +206,7 @@ impl Render for AdapterHarness {
 }
 
 fn open_harness(cx: &mut TestAppContext) -> WindowHandle<AdapterHarness> {
-    cx.add_window(|window, cx| AdapterHarness::new(window, cx))
+    cx.add_window(AdapterHarness::new)
 }
 
 fn entities(

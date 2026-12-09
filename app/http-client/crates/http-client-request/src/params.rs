@@ -486,7 +486,7 @@ mod tests {
         cx.update(|cx| {
             init_i18n(cx);
         });
-        cx.add_window(|window, cx| ParamsHarness::new(window, cx))
+        cx.add_window(ParamsHarness::new)
     }
 
     fn harness_entities(

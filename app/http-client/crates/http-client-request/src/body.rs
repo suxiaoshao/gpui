@@ -286,8 +286,7 @@ mod tests {
                 body: RequestBodyDraft::Text(TextBodyDraft::default()),
                 ..RequestDraft::default()
             };
-            let form = cx.new(|_| Form::new(draft));
-            form
+            cx.new(|_| Form::new(draft))
         });
         let window = cx.add_window(|window, cx| HttpBodyView::new(form.clone(), window, cx));
 

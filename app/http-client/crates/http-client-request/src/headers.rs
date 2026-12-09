@@ -403,12 +403,11 @@ mod tests {
                 ],
                 ..RequestDraft::default()
             };
-            let form = cx.new(|_| {
+            cx.new(|_| {
                 Form::new(draft)
                     .with_rules(RequestValidator.rules())
                     .expect("valid rules")
-            });
-            form
+            })
         });
         let window = cx.add_window(|window, cx| HttpHeadersView::new(form.clone(), window, cx));
         (form, window)
