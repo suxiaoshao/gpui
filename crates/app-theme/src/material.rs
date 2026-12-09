@@ -352,7 +352,7 @@ fn material_interaction_tokens(
         list_active: hex_alpha(scheme.primary, 0x33),
         list_active_border: hex(scheme.primary),
         list_hover: palette.action_hover(scheme.surface),
-        selection: hex_alpha(scheme.primary, 0x66),
+        selection: hex_alpha(scheme.primary, MATERIAL_SELECTION_ALPHA),
         sidebar_accent: hex(scheme.secondary_container),
         sidebar_accent_foreground: hex(scheme.on_secondary_container),
         table_active: hex_alpha(scheme.primary, 0x33),

@@ -525,7 +525,7 @@ mod tests {
         task::{Context as TaskContext, Poll},
     };
 
-    use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+    use gpui_kit::{TestAppContext, WindowHandle};
 
     use super::{
         DownloadRequest, DownloadStatus, DownloadView, DriverMessage, WorkerCompletion,
@@ -615,11 +615,8 @@ mod tests {
         cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
-            cx.open_window(Default::default(), |window, cx| {
-                cx.new(|cx| DownloadView::new_with_backend(backend, window, cx))
-            })
-            .expect("open workspace test window")
-        })
+        });
+        cx.add_window(|window, cx| DownloadView::new_with_backend(backend, window, cx))
     }
 
     #[test]

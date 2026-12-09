@@ -103,12 +103,7 @@ impl Render for BindingHarness {
 }
 
 fn open_harness(cx: &mut TestAppContext) -> WindowHandle<BindingHarness> {
-    cx.update(|cx| {
-        cx.open_window(Default::default(), |window, cx| {
-            cx.new(|cx| BindingHarness::new(window, cx))
-        })
-        .expect("open binding test window")
-    })
+    cx.add_window(BindingHarness::new)
 }
 
 fn clear(log: &Entity<ProjectionLog>, cx: &mut VisualTestContext) {
@@ -456,12 +451,7 @@ impl Render for FormDropHarness {
 
 #[gpui::test]
 fn writer_is_no_op_after_form_drop(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
-        cx.open_window(Default::default(), |window, cx| {
-            cx.new(|cx| FormDropHarness::new(window, cx))
-        })
-        .expect("open form-drop test window")
-    });
+    let window = cx.add_window(FormDropHarness::new);
     let mut cx = VisualTestContext::from_window(window.into(), cx);
     let root = window.root(&mut cx).expect("form-drop harness root");
     let (log, writer) =

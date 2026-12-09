@@ -385,7 +385,7 @@ mod tests {
     fn open_headers(
         cx: &mut TestAppContext,
     ) -> (Entity<Form<RequestDraft>>, WindowHandle<HttpHeadersView>) {
-        cx.update(|cx| {
+        let form = cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
             let draft = RequestDraft {
@@ -408,14 +408,10 @@ mod tests {
                     .with_rules(RequestValidator.rules())
                     .expect("valid rules")
             });
-            let view_form = form.clone();
-            let window = cx
-                .open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| HttpHeadersView::new(view_form, window, cx))
-                })
-                .expect("open Headers test window");
-            (form, window)
-        })
+            form
+        });
+        let window = cx.add_window(|window, cx| HttpHeadersView::new(form.clone(), window, cx));
+        (form, window)
     }
 
     #[gpui_kit::test]

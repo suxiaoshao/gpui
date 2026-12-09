@@ -292,7 +292,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn same_parent_reorder_preserves_urlencoded_native_rows(cx: &mut TestAppContext) {
-        let (form, window) = cx.update(|cx| {
+        let (form, payload, fields) = cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
             let draft = RequestDraft {
@@ -319,15 +319,11 @@ mod tests {
                 .expect("resolve UrlEncoded")
                 .expect("UrlEncoded is active");
             let fields = payload.clone().then(UrlEncodedBodyDraft::FIELDS);
-            let view_form = form.clone();
-            let window = cx
-                .open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| UrlEncodedView::new(view_form, payload, window, cx))
-                })
-                .expect("open UrlEncoded test window");
-            (form, (window, fields))
+            (form, payload, fields)
         });
-        let (window, fields) = window;
+        let window =
+            cx.add_window(|window, cx| UrlEncodedView::new(form.clone(), payload, window, cx));
+
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         let root = window.root(&mut cx).expect("UrlEncoded root");
         let items = cx.update(|_, cx| fields.try_items(&form, cx).expect("active fields"));
@@ -361,7 +357,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn failed_urlencoded_binding_is_retried_once_from_the_live_path_key(cx: &mut TestAppContext) {
-        let (form, window) = cx.update(|cx| {
+        let (form, payload) = cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
             let draft = RequestDraft {
@@ -376,14 +372,11 @@ mod tests {
                 .resolve(&form, cx)
                 .expect("resolve UrlEncoded")
                 .expect("UrlEncoded is active");
-            let view_form = form.clone();
-            let window = cx
-                .open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| UrlEncodedView::new(view_form, payload, window, cx))
-                })
-                .expect("open UrlEncoded test window");
-            (form, window)
+            (form, payload)
         });
+        let window =
+            cx.add_window(|window, cx| UrlEncodedView::new(form.clone(), payload, window, cx));
+
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         let root = window.root(&mut cx).expect("UrlEncoded root");
         let key = cx.update(|_, cx| {

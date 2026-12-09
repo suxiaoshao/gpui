@@ -206,12 +206,7 @@ impl Render for AdapterHarness {
 }
 
 fn open_harness(cx: &mut TestAppContext) -> WindowHandle<AdapterHarness> {
-    cx.update(|cx| {
-        cx.open_window(Default::default(), |window, cx| {
-            cx.new(|cx| AdapterHarness::new(window, cx))
-        })
-        .expect("open adapter test window")
-    })
+    cx.add_window(|window, cx| AdapterHarness::new(window, cx))
 }
 
 fn entities(

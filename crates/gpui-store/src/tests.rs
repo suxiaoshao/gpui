@@ -1197,35 +1197,22 @@ mod observation {
             }
         }
 
-        let (store, _window) = cx.update(|cx| {
-            let store = Store::new(
+        let store = cx.update(|cx| {
+            Store::new(
                 cx,
                 AppState {
                     value: 10,
                     label: "win-init".into(),
                 },
-            );
-            let c = cb.clone();
-            let s = store.clone();
-            let window = cx
-                .open_window(Default::default(), |window, cx| {
-                    cx.new(|cx| {
-                        let c2 = c.clone();
-                        let subscription = s.observe_select_in(
-                            cx,
-                            window,
-                            |state: &AppState| state.value,
-                            move |_, _val, _window, _cx| {
-                                c2.set(c2.get() + 1);
-                            },
-                        );
-                        SelectInObserver {
-                            _subscription: subscription,
-                        }
-                    })
-                })
-                .unwrap();
-            (store, window)
+            )
+        });
+        let _window = cx.add_window(|window, cx| SelectInObserver {
+            _subscription: store.observe_select_in(
+                cx,
+                window,
+                |state: &AppState| state.value,
+                move |_, _, _, _| cb.set(cb.get() + 1),
+            ),
         });
 
         assert_eq!(
@@ -1278,36 +1265,28 @@ mod observation {
             }
         }
 
-        let (store, _window) = cx.update(|cx| {
-            let store = Store::new(
+        let store = cx.update(|cx| {
+            Store::new(
                 cx,
                 AppState {
                     value: 1,
                     label: "window-self-cancel".into(),
                 },
-            );
-            let observed_store = store.clone();
-            let window = cx
-                .open_window(Default::default(), |window, cx| {
-                    cx.new(|cx| {
-                        let mut observer = SelfCancellingObserver { subscription: None };
-                        observer.subscription = Some(observed_store.observe_select_in(
-                            cx,
-                            window,
-                            |state: &AppState| state.value,
-                            move |observer: &mut SelfCancellingObserver, _, _, _| {
-                                let next = count.get() + 1;
-                                count.set(next);
-                                if next == 2 {
-                                    observer.subscription.take();
-                                }
-                            },
-                        ));
-                        observer
-                    })
-                })
-                .unwrap();
-            (store, window)
+            )
+        });
+        let _window = cx.add_window(|window, cx| SelfCancellingObserver {
+            subscription: Some(store.observe_select_in(
+                cx,
+                window,
+                |state: &AppState| state.value,
+                move |observer: &mut SelfCancellingObserver, _, _, _| {
+                    let next = count.get() + 1;
+                    count.set(next);
+                    if next == 2 {
+                        observer.subscription.take();
+                    }
+                },
+            )),
         });
         assert_eq!(callbacks.get(), 1, "initial window callback");
 
@@ -1327,7 +1306,7 @@ mod observation {
         cx: &mut gpui::TestAppContext,
     ) {
         struct WindowObserver {
-            _subscription: Subscription,
+            _subscription: Option<Subscription>,
         }
 
         impl gpui::Render for WindowObserver {
@@ -1343,33 +1322,28 @@ mod observation {
         let pending_callbacks = Rc::new(Cell::new(0));
         let pending_count = pending_callbacks.clone();
         let pending_store = cx.update(|cx| {
-            let store = Store::new(
+            Store::new(
                 cx,
                 AppState {
                     value: 1,
                     label: "pending-window-close".into(),
                 },
-            );
-            let observed_store = store.clone();
-            let window = cx
-                .open_window(Default::default(), |window, cx| {
-                    cx.new(|cx| WindowObserver {
-                        _subscription: observed_store.observe_select_in(
-                            cx,
-                            window,
-                            |state: &AppState| state.value,
-                            move |_, _, _, _| {
-                                pending_count.set(pending_count.get() + 1);
-                            },
-                        ),
-                    })
-                })
-                .unwrap();
-            window
-                .update(cx, |_, window, _| window.remove_window())
-                .unwrap();
-            store
+            )
         });
+        let pending_window = cx.add_window(|_, _| WindowObserver {
+            _subscription: None,
+        });
+        pending_window
+            .update(cx, |owner, window, cx| {
+                owner._subscription = Some(pending_store.observe_select_in(
+                    cx,
+                    window,
+                    |state: &AppState| state.value,
+                    move |_, _, _, _| pending_count.set(pending_count.get() + 1),
+                ));
+                window.remove_window();
+            })
+            .unwrap();
         cx.run_until_parked();
         assert_eq!(
             pending_callbacks.get(),
@@ -1383,30 +1357,22 @@ mod observation {
 
         let active_callbacks = Rc::new(Cell::new(0));
         let active_count = active_callbacks.clone();
-        let (active_store, active_window) = cx.update(|cx| {
-            let store = Store::new(
+        let active_store = cx.update(|cx| {
+            Store::new(
                 cx,
                 AppState {
                     value: 1,
                     label: "active-window-close".into(),
                 },
-            );
-            let observed_store = store.clone();
-            let window = cx
-                .open_window(Default::default(), |window, cx| {
-                    cx.new(|cx| WindowObserver {
-                        _subscription: observed_store.observe_select_in(
-                            cx,
-                            window,
-                            |state: &AppState| state.value,
-                            move |_, _, _, _| {
-                                active_count.set(active_count.get() + 1);
-                            },
-                        ),
-                    })
-                })
-                .unwrap();
-            (store, window)
+            )
+        });
+        let active_window = cx.add_window(|window, cx| WindowObserver {
+            _subscription: Some(active_store.observe_select_in(
+                cx,
+                window,
+                |state: &AppState| state.value,
+                move |_, _, _, _| active_count.set(active_count.get() + 1),
+            )),
         });
         assert_eq!(active_callbacks.get(), 1, "initial callback becomes active");
 

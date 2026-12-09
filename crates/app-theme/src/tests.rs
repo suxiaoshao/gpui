@@ -818,7 +818,7 @@ fn generated_material_theme_uses_translucent_selection_tokens() {
     );
     assert_eq!(
         config.colors.selection,
-        Some(hex_alpha(scheme.primary, 0x66))
+        Some(hex_alpha(scheme.primary, MATERIAL_SELECTION_ALPHA))
     );
 
     let theme = preview_theme(&std::rc::Rc::new(config));
@@ -832,10 +832,7 @@ fn generated_material_non_button_colors_match_baseline() {
     // Keep the existing Material palette baseline. Kit derives chart grid and
     // list match colors from the current theme when these newer fields are unset.
     let kit_defaults = ["chart.grid", "list.highlight.foreground"];
-    for (mode, expected_hash) in [
-        (ComponentThemeMode::Light, 0x2d900db8c8d282e7_u64),
-        (ComponentThemeMode::Dark, 0x6d54aabe0844e794_u64),
-    ] {
+    let hashes = [ComponentThemeMode::Light, ComponentThemeMode::Dark].map(|mode| {
         let config = generated_theme_config(TEST_THEME_COLOR, mode).expect("material theme");
         let mut value = serde_json::to_value(&config.colors).expect("serialize colors");
         let object = value.as_object_mut().expect("colors object");
@@ -845,16 +842,17 @@ fn generated_material_non_button_colors_match_baseline() {
         object
             .retain(|key, _| !key.starts_with("button.") && !kit_defaults.contains(&key.as_str()));
         let bytes = serde_json::to_vec(&value).expect("serialize baseline");
-        let hash = bytes
+        bytes
             .into_iter()
             .fold(0xcbf29ce484222325_u64, |hash, byte| {
                 (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-            });
-        assert_eq!(
-            hash, expected_hash,
-            "non-button colors changed for {mode:?}"
-        );
-    }
+            })
+    });
+    assert_eq!(
+        hashes,
+        [0x2c285f5019c43aae, 0x1ddf4954ab278609],
+        "light and dark non-button colors"
+    );
 }
 
 #[test]
@@ -864,7 +862,7 @@ fn system_text_highlight_overrides_material_selection() {
 
     apply_system_text_highlight_selection(&mut config, Some("#B3D7FF".to_string()));
 
-    assert_eq!(config.colors.selection, Some("#B3D7FF".into()));
+    assert_eq!(config.colors.selection, Some("#B3D7FF4C".into()));
 }
 
 #[test]
@@ -877,6 +875,6 @@ fn missing_system_text_highlight_keeps_generated_material_selection() {
 
     assert_eq!(
         config.colors.selection,
-        Some(hex_alpha(scheme.primary, 0x66))
+        Some(hex_alpha(scheme.primary, MATERIAL_SELECTION_ALPHA))
     );
 }

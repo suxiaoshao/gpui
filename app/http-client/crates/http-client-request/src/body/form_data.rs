@@ -644,7 +644,7 @@ mod tests {
         parts: Vec<MultipartPartDraft>,
         cx: &mut TestAppContext,
     ) -> (Entity<Form<RequestDraft>>, WindowHandle<FormDataView>) {
-        cx.update(|cx| {
+        let (form, payload) = cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
             let draft = RequestDraft {
@@ -662,14 +662,11 @@ mod tests {
                 .resolve(&form, cx)
                 .expect("resolve FormData")
                 .expect("FormData is active");
-            let view_form = form.clone();
-            let window = cx
-                .open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| FormDataView::new(view_form, payload, window, cx))
-                })
-                .expect("open FormData test window");
-            (form, window)
-        })
+            (form, payload)
+        });
+        let window =
+            cx.add_window(|window, cx| FormDataView::new(form.clone(), payload, window, cx));
+        (form, window)
     }
 
     fn form_data_parts(

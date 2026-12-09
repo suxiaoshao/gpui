@@ -335,7 +335,7 @@ fn macos_bundle_localization_resources(
             )));
         }
 
-        for entry in walkdir::WalkDir::new(&lproj_dir) {
+        for entry in walkdir::WalkDir::new(&lproj_dir).max_open(10) {
             let entry = entry.map_err(|err| {
                 XtaskError::msg(format!(
                     "failed to walk macOS localization resources under {}: {err}",

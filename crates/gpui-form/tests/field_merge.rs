@@ -242,10 +242,7 @@ impl Render for Editor {
 
 #[gpui::test]
 fn pending_edits_reject_atomically_and_drafts_skip_only_their_field_hook(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
-        cx.open_window(Default::default(), |_, cx| cx.new(|_| Editor::default()))
-            .unwrap()
-    });
+    let window = cx.add_window(|_, _| Editor::default());
     let mut cx = VisualTestContext::from_window(window.into(), cx);
     let editor = window.root(&mut cx).unwrap();
     let initial = DraftSettings {
