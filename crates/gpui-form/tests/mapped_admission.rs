@@ -24,10 +24,7 @@ impl Render for Editor {
     }
 }
 fn open(cx: &mut TestAppContext) -> WindowHandle<Editor> {
-    cx.update(|cx| {
-        cx.open_window(Default::default(), |_, cx| cx.new(|_| Editor::default()))
-            .unwrap()
-    })
+    cx.add_window(|_, _| Editor::default())
 }
 
 type Tokens = BTreeMap<String, u64>;

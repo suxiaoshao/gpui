@@ -97,7 +97,7 @@ pub(crate) fn find_windows_artifacts(bundle_dir: &Path) -> Result<Vec<PathBuf>> 
     }
 
     let mut artifacts = Vec::new();
-    for entry in WalkDir::new(bundle_dir).into_iter() {
+    for entry in WalkDir::new(bundle_dir).max_open(10) {
         let entry = entry.map_err(|err| {
             XtaskError::msg(format!("failed to walk {}: {err}", bundle_dir.display()))
         })?;

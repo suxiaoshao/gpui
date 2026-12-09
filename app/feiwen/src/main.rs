@@ -103,12 +103,14 @@ fn main() -> FeiwenResult<()> {
         init(cx);
         let title = cx.global::<I18n>().t("app-title");
         event!(Level::INFO, title = %title, "opening main window");
-        match gpui_kit::open_window(main_window_options(title), cx, |window, cx| {
+        let open = gpui_kit::open_window(main_window_options(title), cx, |window, cx| {
             cx.new(|cx| WorkspaceView::new(window, cx))
-        }) {
+        });
+        cx.spawn(async move |_| match open.await {
             Ok(_) => event!(Level::INFO, "main window opened"),
             Err(err) => event!(Level::ERROR, error = %err, "failed to open main window"),
-        }
+        })
+        .detach();
     });
     Ok(())
 }

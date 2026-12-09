@@ -485,11 +485,8 @@ mod tests {
     fn open_harness(cx: &mut TestAppContext) -> WindowHandle<ParamsHarness> {
         cx.update(|cx| {
             init_i18n(cx);
-            cx.open_window(Default::default(), |window, cx| {
-                cx.new(|cx| ParamsHarness::new(window, cx))
-            })
-            .expect("open Params test window")
-        })
+        });
+        cx.add_window(ParamsHarness::new)
     }
 
     fn harness_entities(

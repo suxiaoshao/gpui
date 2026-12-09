@@ -979,36 +979,40 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn clicking_sort_icon_preserves_row_selection(cx: &mut gpui_kit::TestAppContext) {
+    async fn clicking_sort_icon_preserves_row_selection(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::AppContext as _;
         use gpui_kit::test::TestWindowExt as _;
 
         cx.update(gpui_kit::init);
-        let (handle, table) = cx.update(|cx| {
-            gpui_kit::open_window(
-                gpui_kit::WindowOptions {
-                    window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::new(
-                        Default::default(),
-                        gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(400.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |window, cx| {
-                    cx.new(|cx| {
-                        let mut delegate = ResultsTableDelegate::new(window.rem_size());
-                        delegate.set_novels(vec![
-                            novel_with_read_count(1, Some(10)),
-                            novel_with_read_count(2, Some(5)),
-                        ]);
-                        let mut table = TableState::new(delegate, window, cx);
-                        table.set_selected_row(0, cx);
-                        table
-                    })
-                },
-            )
-            .unwrap()
-        });
+        let (handle, table) = cx
+            .update(|cx| {
+                gpui_kit::open_window(
+                    gpui_kit::WindowOptions {
+                        window_bounds: Some(gpui_kit::WindowBounds::Windowed(
+                            gpui_kit::Bounds::new(
+                                Default::default(),
+                                gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(400.)),
+                            ),
+                        )),
+                        ..Default::default()
+                    },
+                    cx,
+                    |window, cx| {
+                        cx.new(|cx| {
+                            let mut delegate = ResultsTableDelegate::new(window.rem_size());
+                            delegate.set_novels(vec![
+                                novel_with_read_count(1, Some(10)),
+                                novel_with_read_count(2, Some(5)),
+                            ]);
+                            let mut table = TableState::new(delegate, window, cx);
+                            table.set_selected_row(0, cx);
+                            table
+                        })
+                    },
+                )
+            })
+            .await
+            .unwrap();
         let column = ResultColumn::ALL
             .iter()
             .position(|column| *column == ResultColumn::ReadCount)

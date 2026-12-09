@@ -42,12 +42,12 @@
           );
           vulkanHeaders = (pkgs.vulkan-headers.override { inherit cmake; }).overrideAttrs (
             finalAttrs: _: {
-              version = "1.4.369";
+              version = "1.4.370";
               src = pkgs.fetchFromGitHub {
                 owner = "KhronosGroup";
                 repo = "Vulkan-Headers";
                 tag = "v${finalAttrs.version}";
-                hash = "sha256-TovDv0Aj7HI5FtTFfGuLmjlMt79djZsuyKpGG2lsaoU=";
+                hash = "sha256-TSuaPO0mOFKH3CsXvLXvQLEL9bK8yF5yy3RRyqdnS6E=";
               };
             }
           );
@@ -63,7 +63,7 @@
                     owner = "KhronosGroup";
                     repo = "Vulkan-Loader";
                     tag = "v${finalAttrs.version}";
-                    hash = "sha256-lnkbBSWzvZqcRpsGldXOJtoIpzCCuaYyV3CG/sCs0xs=";
+                    hash = "sha256-LQv0NEHs11Iex0SzkhfZLHF70jfJC7LDqmpmbEpHWaE=";
                   };
                   # Preserve the Nix store paths in the updated pkg-config template.
                   patches = builtins.filter (
@@ -97,15 +97,7 @@
               ) previousAttrs.patches;
             }
           );
-          fontconfig = (pkgs.fontconfig.override { inherit freetype; }).overrideAttrs (
-            finalAttrs: _: {
-              version = "2.18.4";
-              src = pkgs.fetchurl {
-                url = "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/${finalAttrs.version}/fontconfig-${finalAttrs.version}.tar.xz";
-                hash = "sha256-lQE2N+/1+B1Icd0WzQmMJzJkwW0PnwsnzEO4GyeUvuM=";
-              };
-            }
-          );
+          fontconfig = pkgs.fontconfig.override { inherit freetype; };
           # Metal comes from the selected host Xcode, not Nix's SDK-only xcrun.
           appleTools = pkgs.writeShellScriptBin "xcrun" ''
             exec /usr/bin/env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun "$@"

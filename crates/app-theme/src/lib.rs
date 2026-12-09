@@ -27,6 +27,8 @@ use platform_ext::appearance::{SystemAccentColorObserver, observe_system_accent_
 use serde_json::{Map, Value, json};
 use std::rc::Rc;
 
+// Kit 0.13 preserves explicit selection alpha. Keep the previous 30% ceiling.
+const MATERIAL_SELECTION_ALPHA: u8 = 0x4c;
 const PRESET_PREFIX: &str = "preset:";
 const MATERIAL_YOU_PREFIX: &str = "material-you:";
 pub const SYSTEM_ACCENT_MATERIAL_YOU_THEME_ID: &str = "material-you:system-accent";
@@ -326,7 +328,7 @@ fn apply_system_text_highlight_selection(
     text_highlight_color: Option<String>,
 ) {
     if let Some(color) = text_highlight_color {
-        config.colors.selection = Some(color.into());
+        config.colors.selection = Some(format!("{color}{MATERIAL_SELECTION_ALPHA:02X}").into());
     }
 }
 

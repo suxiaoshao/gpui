@@ -79,7 +79,7 @@ fn main() -> HttpClientResult<()> {
     app.run(|cx: &mut App| {
         init(cx);
         let title = cx.global::<I18n>().t("app-title");
-        if let Err(err) = gpui_kit::open_window(
+        let open = gpui_kit::open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some(title.into()),
@@ -90,10 +90,12 @@ fn main() -> HttpClientResult<()> {
             },
             cx,
             |window, cx| cx.new(|cx| WorkspaceView::new(window, cx)),
-        ) {
-            event!(Level::ERROR, "{}", err)
-        };
-        event!(Level::INFO, "window opened");
+        );
+        cx.spawn(async move |_| match open.await {
+            Ok(_) => event!(Level::INFO, "window opened"),
+            Err(err) => event!(Level::ERROR, error = %err, "failed to open main window"),
+        })
+        .detach();
     });
     Ok(())
 }

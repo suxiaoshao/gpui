@@ -279,22 +279,17 @@ mod tests {
     fn confirming_a_new_body_kind_twice_before_self_projection_does_not_reset_its_payload(
         cx: &mut TestAppContext,
     ) {
-        let (form, window) = cx.update(|cx| {
+        let form = cx.update(|cx| {
             gpui_kit::init(cx);
             init_i18n(cx);
             let draft = RequestDraft {
                 body: RequestBodyDraft::Text(TextBodyDraft::default()),
                 ..RequestDraft::default()
             };
-            let form = cx.new(|_| Form::new(draft));
-            let view_form = form.clone();
-            let window = cx
-                .open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| HttpBodyView::new(view_form, window, cx))
-                })
-                .expect("open Body test window");
-            (form, window)
+            cx.new(|_| Form::new(draft))
         });
+        let window = cx.add_window(|window, cx| HttpBodyView::new(form.clone(), window, cx));
+
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         let root = window.root(&mut cx).expect("Body root");
         let select =
