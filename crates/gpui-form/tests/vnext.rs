@@ -4,7 +4,10 @@ use std::{
 };
 
 use gpui::{AppContext as _, TestAppContext};
-use gpui_form::{Form, FormSchema, PrepareError, ResolveError, ValidationMessage};
+use gpui_form::{
+    DynamicPath, Form, FormSchema, PrepareError, ResolveError, ValidationMessage, ValidationRule,
+    ValidationTrigger,
+};
 
 #[derive(Clone, Debug, PartialEq, FormSchema)]
 struct Leaf {
@@ -59,6 +62,87 @@ fn initial_root() -> Root {
             value: "optional".into(),
         }),
     }
+}
+
+#[gpui::test]
+fn validation_accepts_current_paths_and_discards_foreign_or_retired_targets(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| {
+        let foreign_form = cx.new(|_| Form::new(initial_root()));
+        let foreign = Root::OPTIONAL
+            .some()
+            .resolve(&foreign_form, cx)
+            .unwrap()
+            .unwrap()
+            .then(Leaf::VALUE);
+        let retired = Rc::new(RefCell::new(None::<DynamicPath<Root, String>>));
+        let target_to_retire = retired.clone();
+        let form = cx.new(|_| {
+            Form::new(initial_root())
+                .with_rules(vec![
+                    ValidationRule::new("snapshot-target", move |request, out| {
+                        assert!(matches!(
+                            request.try_get(&foreign),
+                            Err(ResolveError::WrongSession { .. })
+                        ));
+                        assert!(!request.includes(&foreign));
+                        out.at(foreign.clone())
+                            .error("foreign", "foreign issue".into());
+
+                        if let Some(retired) = target_to_retire.borrow().as_ref() {
+                            assert!(matches!(
+                                request.try_get(retired),
+                                Err(ResolveError::Retired { .. })
+                            ));
+                            assert!(!request.includes(retired));
+                            out.at(retired.clone())
+                                .error("retired", "retired issue".into());
+                        }
+
+                        let current = Root::OPTIONAL
+                            .some()
+                            .resolve_in(&request)
+                            .unwrap()
+                            .unwrap()
+                            .then(Leaf::VALUE);
+                        assert!(request.includes(&current));
+                        assert_eq!(
+                            request.try_get(&current).unwrap(),
+                            &request.model().optional.as_ref().unwrap().value
+                        );
+                        out.at(current).error("current", "current issue".into());
+                    })
+                    .dependency(Root::ROOT),
+                ])
+                .unwrap()
+        });
+
+        form.update(cx, |form, cx| form.validate(ValidationTrigger::Submit, cx));
+        let original = Root::OPTIONAL
+            .some()
+            .resolve(&form, cx)
+            .unwrap()
+            .unwrap()
+            .then(Leaf::VALUE);
+        *retired.borrow_mut() = Some(original);
+        Root::OPTIONAL
+            .set(
+                &form,
+                Some(Leaf {
+                    value: "replacement".into(),
+                }),
+                cx,
+            )
+            .unwrap();
+        form.update(cx, |form, cx| form.validate(ValidationTrigger::Submit, cx));
+
+        let report = form.read(cx).validation_report();
+        let [issue] = report.issues() else {
+            panic!("expected exactly one issue, got {:?}", report.issues());
+        };
+        assert_eq!(issue.code(), "current");
+    });
 }
 
 #[gpui::test]
@@ -287,7 +371,7 @@ impl RejectSecondLeaf {
             let Ok(NodeKind::Leaf(_)) = request.try_get(&kind) else {
                 continue;
             };
-            let Ok(Some(leaf)) = kind.case(NodeKind::LEAF).resolve(&request) else {
+            let Ok(Some(leaf)) = kind.case(NodeKind::LEAF).resolve_in(&request) else {
                 continue;
             };
             let value = leaf.then(Leaf::VALUE);

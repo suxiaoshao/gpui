@@ -99,16 +99,16 @@ fn validate_body(
         RequestBodyDraft::Text(_) => {}
         RequestBodyDraft::UrlEncoded(_) => {
             // Empty keys and values are valid; disabled rows are omitted by the compiler.
-            let _ = request.case(body, RequestBodyDraft::URL_ENCODED);
         }
         RequestBodyDraft::FormData(_) => {
-            let Some(form_data) = request.case(body, RequestBodyDraft::FORM_DATA) else {
+            let Ok(Some(form_data)) = body.case(RequestBodyDraft::FORM_DATA).resolve_in(request)
+            else {
                 return;
             };
             validate_multipart(request, form_data, out);
         }
         RequestBodyDraft::Binary(_) => {
-            let Some(binary) = request.case(body, RequestBodyDraft::BINARY) else {
+            let Ok(Some(binary)) = body.case(RequestBodyDraft::BINARY).resolve_in(request) else {
                 return;
             };
             let file = binary.then(BinaryBodyDraft::FILE);
@@ -130,9 +130,9 @@ fn validate_body(
     }
 }
 
-fn validate_multipart<'a>(
-    request: &ValidationRequest<'a, RequestDraft>,
-    form_data: gpui_form::ValidationDynamicPath<'a, RequestDraft, FormDataDraft>,
+fn validate_multipart(
+    request: &ValidationRequest<'_, RequestDraft>,
+    form_data: gpui_form::DynamicPath<RequestDraft, FormDataDraft>,
     out: &mut ValidationSink<'_, RequestDraft>,
 ) {
     let parts = form_data.then(FormDataDraft::PARTS);
@@ -168,7 +168,9 @@ fn validate_multipart<'a>(
         };
         match active_value {
             MultipartPartValueDraft::Text(_) => {
-                let Ok(Some(text)) = value.case(MultipartPartValueDraft::TEXT).resolve(request)
+                let Ok(Some(text)) = value
+                    .case(MultipartPartValueDraft::TEXT)
+                    .resolve_in(request)
                 else {
                     continue;
                 };
@@ -179,7 +181,9 @@ fn validate_multipart<'a>(
                 );
             }
             MultipartPartValueDraft::File(_) => {
-                let Ok(Some(file)) = value.case(MultipartPartValueDraft::FILE).resolve(request)
+                let Ok(Some(file)) = value
+                    .case(MultipartPartValueDraft::FILE)
+                    .resolve_in(request)
                 else {
                     continue;
                 };
@@ -189,9 +193,9 @@ fn validate_multipart<'a>(
     }
 }
 
-fn validate_multipart_file<'a>(
-    request: &ValidationRequest<'a, RequestDraft>,
-    file: gpui_form::ValidationDynamicPath<'a, RequestDraft, MultipartFileDraft>,
+fn validate_multipart_file(
+    request: &ValidationRequest<'_, RequestDraft>,
+    file: gpui_form::DynamicPath<RequestDraft, MultipartFileDraft>,
     out: &mut ValidationSink<'_, RequestDraft>,
 ) {
     let path = file.clone().then(MultipartFileDraft::PATH);
@@ -217,9 +221,9 @@ fn validate_multipart_file<'a>(
     }
 }
 
-fn validate_optional_media_type<'a>(
-    request: &ValidationRequest<'a, RequestDraft>,
-    path: gpui_form::ValidationDynamicPath<'a, RequestDraft, Option<String>>,
+fn validate_optional_media_type(
+    request: &ValidationRequest<'_, RequestDraft>,
+    path: gpui_form::DynamicPath<RequestDraft, Option<String>>,
     out: &mut ValidationSink<'_, RequestDraft>,
 ) {
     if !request.includes(&path) {
@@ -245,7 +249,7 @@ fn validate_auth(
     match request.get(&auth) {
         RequestAuthDraft::None => {}
         RequestAuthDraft::Basic(_) => {
-            let Some(basic) = request.case(auth, RequestAuthDraft::BASIC) else {
+            let Ok(Some(basic)) = auth.case(RequestAuthDraft::BASIC).resolve_in(request) else {
                 return;
             };
             let username = basic.clone().then(BasicAuthDraft::USERNAME);
@@ -261,7 +265,7 @@ fn validate_auth(
             }
         }
         RequestAuthDraft::Bearer(_) => {
-            let Some(bearer) = request.case(auth, RequestAuthDraft::BEARER) else {
+            let Ok(Some(bearer)) = auth.case(RequestAuthDraft::BEARER).resolve_in(request) else {
                 return;
             };
             let token = bearer.then(BearerAuthDraft::TOKEN);
@@ -277,7 +281,7 @@ fn validate_auth(
             }
         }
         RequestAuthDraft::ApiKey(_) => {
-            let Some(api_key) = request.case(auth, RequestAuthDraft::API_KEY) else {
+            let Ok(Some(api_key)) = auth.case(RequestAuthDraft::API_KEY).resolve_in(request) else {
                 return;
             };
             validate_api_key(request, api_key, out);
@@ -285,9 +289,9 @@ fn validate_auth(
     }
 }
 
-fn validate_api_key<'a>(
-    request: &ValidationRequest<'a, RequestDraft>,
-    api_key: gpui_form::ValidationDynamicPath<'a, RequestDraft, ApiKeyAuthDraft>,
+fn validate_api_key(
+    request: &ValidationRequest<'_, RequestDraft>,
+    api_key: gpui_form::DynamicPath<RequestDraft, ApiKeyAuthDraft>,
     out: &mut ValidationSink<'_, RequestDraft>,
 ) {
     let location = api_key.clone().then(ApiKeyAuthDraft::LOCATION);

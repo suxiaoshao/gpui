@@ -285,20 +285,21 @@ impl ProviderValidator {
 }
 ```
 
-递归 validation 只使用同一个 request 创建的 path。这些 path 可以继续类型化组合并传给 `out.at`，但不提供
-mutation 或 control binding 方法，也不能逃逸出本次 validation snapshot：
+递归校验使用 Form 的普通类型化路径。`request.items` 和 `request.try_items` 返回 `ItemPath`。
+使用 `case(...).resolve_in(request)` 或 `some().resolve_in(request)` 解析枚举分支或可选值，再用同一份快照继续组合和读取路径。
+`try_get` 对其他会话或已失效的路径返回 `WrongSession` 或 `Retired`，`out.at` 会丢弃指向这两类路径的错误。
 
 ```rust,ignore
-fn validate_filter_nodes<'a>(
-    request: &ValidationRequest<'a, QueryDraft>,
-    nodes: Vec<ValidationItemPath<'a, QueryDraft, FilterNode>>,
+fn validate_filter_nodes(
+    request: &ValidationRequest<'_, QueryDraft>,
+    nodes: Vec<ItemPath<QueryDraft, FilterNode>>,
     out: &mut ValidationSink<'_, QueryDraft>,
 ) {
     for node in nodes {
         if let Ok(Some(condition)) = node
             .clone()
             .case(FilterNode::CONDITION)
-            .resolve(request)
+            .resolve_in(request)
         {
             let value = condition.then(FilterCondition::VALUE);
             if request
@@ -313,7 +314,7 @@ fn validate_filter_nodes<'a>(
             continue;
         }
 
-        if let Ok(Some(group)) = node.case(FilterNode::GROUP).resolve(request) {
+        if let Ok(Some(group)) = node.case(FilterNode::GROUP).resolve_in(request) {
             let children = group.then(FilterGroup::CHILDREN);
             if let Ok(children) = request.try_items(&children) {
                 validate_filter_nodes(request, children, out);

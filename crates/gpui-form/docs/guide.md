@@ -305,21 +305,24 @@ impl ProviderValidator {
 }
 ```
 
-Recursive validation uses paths created by that same request. These paths can
-be composed and passed to `out.at`, but have no mutation or control-binding
-methods and cannot outlive the validation snapshot:
+Recursive validation uses the same typed paths as the form. `request.items`
+and `request.try_items` return `ItemPath` values. Resolve case and optional
+payloads with `case(...).resolve_in(request)` and `some().resolve_in(request)`.
+Compose and read those paths against the same snapshot. `try_get` returns
+`WrongSession` or `Retired` for an invalid occurrence, and `out.at` discards
+issues targeted at either kind of occurrence.
 
 ```rust,ignore
-fn validate_filter_nodes<'a>(
-    request: &ValidationRequest<'a, QueryDraft>,
-    nodes: Vec<ValidationItemPath<'a, QueryDraft, FilterNode>>,
+fn validate_filter_nodes(
+    request: &ValidationRequest<'_, QueryDraft>,
+    nodes: Vec<ItemPath<QueryDraft, FilterNode>>,
     out: &mut ValidationSink<'_, QueryDraft>,
 ) {
     for node in nodes {
         if let Ok(Some(condition)) = node
             .clone()
             .case(FilterNode::CONDITION)
-            .resolve(request)
+            .resolve_in(request)
         {
             let value = condition.then(FilterCondition::VALUE);
             if request
@@ -334,7 +337,7 @@ fn validate_filter_nodes<'a>(
             continue;
         }
 
-        if let Ok(Some(group)) = node.case(FilterNode::GROUP).resolve(request) {
+        if let Ok(Some(group)) = node.case(FilterNode::GROUP).resolve_in(request) {
             let children = group.then(FilterGroup::CHILDREN);
             if let Ok(children) = request.try_items(&children) {
                 validate_filter_nodes(request, children, out);

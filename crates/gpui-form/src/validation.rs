@@ -7,12 +7,12 @@ use std::{
 };
 
 use crate::{
-    CaseDef, FieldSchema, FormSchema, IntoTotalPath, PathKey, ResolveError, TotalItemsPath,
-    ValidationDynamicItemsPath, ValidationDynamicPath, ValidationItemPath,
-    path::{validation_case_in, validation_item_paths_in, validation_some_in},
+    ChangeTarget, DynamicItemsPath, DynamicPath, FieldSchema, FormSchema, ItemPath, PathKey,
+    ResolveError, TotalItemsPath,
+    path::item_paths_in_snapshot,
     schema::SchemaVisitor,
     submit::FormVersion,
-    topology::{CanonicalAddress, SessionId, TopologyIndex, TopologySnapshot},
+    topology::{CanonicalAddress, TopologyIndex, TopologySnapshot},
 };
 
 mod async_checks;
@@ -306,7 +306,6 @@ pub struct ValidationRequest<'a, M: FormSchema> {
     version: FormVersion,
     trigger: ValidationTrigger,
     scope: Option<&'a CanonicalAddress>,
-    session: SessionId,
     pub(crate) topology: TopologySnapshot,
     marker: PhantomData<fn() -> M>,
 }
@@ -318,7 +317,6 @@ impl<M: FormSchema> Clone for ValidationRequest<'_, M> {
             version: self.version,
             trigger: self.trigger,
             scope: self.scope,
-            session: self.session,
             topology: self.topology.clone(),
             marker: PhantomData,
         }
@@ -335,29 +333,28 @@ impl<'a, M: FormSchema> ValidationRequest<'a, M> {
         self.trigger
     }
 
-    pub fn includes<P: ValidationPath<M>>(&self, path: &P) -> bool {
-        path.__included(self)
+    pub fn includes(&self, path: &impl ChangeTarget<M>) -> bool {
+        snapshot_target(&self.topology, path).is_some_and(|address| self.includes_address(&address))
     }
 
     /// Enumerates a statically located collection against this validation snapshot.
     pub fn items<Item: FormSchema>(
         &self,
         path: &TotalItemsPath<M, Item>,
-    ) -> Vec<ValidationItemPath<'a, M, Item>> {
-        validation_item_paths_in(&path.core, self.model, &self.topology)
+    ) -> Vec<ItemPath<M, Item>> {
+        item_paths_in_snapshot(&path.core, self.model, &self.topology)
             .expect("a total validation collection must always resolve")
     }
 
     /// Enumerates a dynamically located collection against this validation snapshot.
     pub fn try_items<Item: FormSchema>(
         &self,
-        path: &ValidationDynamicItemsPath<'a, M, Item>,
-    ) -> Result<Vec<ValidationItemPath<'a, M, Item>>, ResolveError> {
-        self.check_dynamic_core(&path.core)?;
-        validation_item_paths_in(&path.core, self.model, &self.topology)
+        path: &DynamicItemsPath<M, Item>,
+    ) -> Result<Vec<ItemPath<M, Item>>, ResolveError> {
+        item_paths_in_snapshot(&path.core, self.model, &self.topology)
     }
 
-    /// Resolves a dynamic value without consulting a newer live Form session.
+    /// Reads a total path from the validation snapshot.
     pub fn get<T: 'static>(&self, path: &crate::TotalPath<M, T>) -> &'a T {
         path.core
             .access
@@ -365,68 +362,20 @@ impl<'a, M: FormSchema> ValidationRequest<'a, M> {
             .expect("a total validation path must always resolve")
     }
 
-    pub fn try_get<T: 'static>(
-        &self,
-        path: &ValidationDynamicPath<'a, M, T>,
-    ) -> Result<&'a T, ResolveError> {
+    /// Reads a dynamic path from the snapshot, checking its session and occurrence.
+    pub fn try_get<T: 'static>(&self, path: &DynamicPath<M, T>) -> Result<&'a T, ResolveError> {
         self.check_dynamic_core(&path.core)?;
         path.core.access.get(self.model, &self.topology)
     }
 
-    /// Resolves an enum payload and binds the returned path to this snapshot's incarnation.
-    pub(crate) fn try_case<Enum: FormSchema, Payload: FormSchema>(
-        &self,
-        path: ValidationDynamicPath<'a, M, Enum>,
-        case: CaseDef<Enum, Payload>,
-    ) -> Result<Option<ValidationDynamicPath<'a, M, Payload>>, ResolveError> {
-        self.check_dynamic_core(&path.core)?;
-        validation_case_in(path.core, self.model, &self.topology, case)
-    }
-
-    /// Resolves an enum payload from a total path in this snapshot.
-    pub fn case<Enum, Payload, Path>(
-        &self,
-        path: Path,
-        case: CaseDef<Enum, Payload>,
-    ) -> Option<ValidationDynamicPath<'a, M, Payload>>
-    where
-        Enum: FormSchema,
-        Payload: FormSchema,
-        Path: IntoTotalPath<M, Enum>,
-    {
-        validation_case_in(
-            path.into_total_path().core,
-            self.model,
-            &self.topology,
-            case,
-        )
-        .expect("a total validation path must always resolve")
-    }
-
-    /// Resolves an optional payload and binds the returned path to this snapshot's incarnation.
-    pub(crate) fn try_some<T: FormSchema>(
-        &self,
-        path: ValidationDynamicPath<'a, M, Option<T>>,
-    ) -> Result<Option<ValidationDynamicPath<'a, M, T>>, ResolveError> {
-        self.check_dynamic_core(&path.core)?;
-        validation_some_in(path.core, self.model, &self.topology)
-    }
-
-    /// Resolves an optional payload from a total path in this snapshot.
-    pub fn some<T, Path>(&self, path: Path) -> Option<ValidationDynamicPath<'a, M, T>>
-    where
-        T: FormSchema,
-        Path: IntoTotalPath<M, Option<T>>,
-    {
-        validation_some_in(path.into_total_path().core, self.model, &self.topology)
-            .expect("a total validation path must always resolve")
-    }
-
-    fn check_dynamic_core<T: 'static>(
+    pub(crate) fn check_dynamic_core<T: 'static>(
         &self,
         core: &crate::PathCore<M, T>,
     ) -> Result<(), ResolveError> {
-        if core.session.is_some_and(|session| session != self.session) {
+        if core
+            .session
+            .is_some_and(|session| session != self.topology.session())
+        {
             return Err(ResolveError::WrongSession {
                 path: core
                     .identity
@@ -454,24 +403,18 @@ impl<'a, M: FormSchema> ValidationRequest<'a, M> {
     pub fn version(&self) -> FormVersion {
         self.version
     }
+}
 
-    pub(crate) fn includes_dynamic(
-        &self,
-        session: Option<SessionId>,
-        guards: &[crate::topology::DynamicGuard],
-        address: &CanonicalAddress,
-    ) -> bool {
-        if session.is_some_and(|session| session != self.session) {
-            return false;
-        }
-        if guards
-            .iter()
-            .any(|guard| self.topology.incarnation(&guard.address) != Some(guard.incarnation))
-        {
-            return false;
-        }
-        self.includes_address(address)
-    }
+fn snapshot_target<M: FormSchema>(
+    topology: &TopologySnapshot,
+    path: &impl ChangeTarget<M>,
+) -> Option<CanonicalAddress> {
+    let target = path.__change_target();
+    (target
+        .session
+        .is_none_or(|session| session == topology.session())
+        && topology.key(&target.address).is_some())
+    .then_some(target.address)
 }
 
 pub struct ValidationSink<'a, M: FormSchema> {
@@ -484,8 +427,14 @@ pub struct ValidationSink<'a, M: FormSchema> {
 }
 
 impl<'a, M: FormSchema> ValidationSink<'a, M> {
-    pub fn at<P: ValidationPath<M>>(&mut self, path: P) -> ValidationIssueBuilder<'_, 'a, M, P> {
-        ValidationIssueBuilder { sink: self, path }
+    /// Targets a typed path in this snapshot. Issues for foreign or retired
+    /// occurrences are discarded.
+    pub fn at(&mut self, path: impl ChangeTarget<M>) -> ValidationIssueBuilder<'_, 'a, M> {
+        let address = snapshot_target(&self.topology, &path);
+        ValidationIssueBuilder {
+            sink: self,
+            address,
+        }
     }
 
     pub fn with_source(mut self, source: impl Into<Cow<'static, str>>) -> Self {
@@ -539,32 +488,17 @@ impl<'a, M: FormSchema> ValidationSink<'a, M> {
     }
 }
 
-pub struct ValidationIssueBuilder<'s, 'a, M: FormSchema, P: ValidationPath<M>> {
+pub struct ValidationIssueBuilder<'s, 'a, M: FormSchema> {
     sink: &'s mut ValidationSink<'a, M>,
-    path: P,
+    address: Option<CanonicalAddress>,
 }
 
-impl<M: FormSchema, P: ValidationPath<M>> ValidationIssueBuilder<'_, '_, M, P> {
+impl<M: FormSchema> ValidationIssueBuilder<'_, '_, M> {
     pub fn error(self, code: impl Into<Cow<'static, str>>, message: ValidationMessage) {
-        self.path.__push(self.sink, code.into(), message);
+        if let Some(address) = self.address {
+            self.sink.push(address, code.into(), message);
+        }
     }
-}
-
-pub trait ValidationPath<M: FormSchema>: sealed::Sealed {
-    #[doc(hidden)]
-    fn __included(&self, request: &ValidationRequest<'_, M>) -> bool;
-
-    #[doc(hidden)]
-    fn __push(
-        self,
-        sink: &mut ValidationSink<'_, M>,
-        code: Cow<'static, str>,
-        message: ValidationMessage,
-    );
-}
-
-pub(crate) mod sealed {
-    pub trait Sealed {}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -615,7 +549,6 @@ pub(crate) fn validate<M: FormSchema>(
             version,
             trigger,
             scope: None,
-            session: topology.session(),
             topology: snapshot.clone(),
             marker: PhantomData,
         };
