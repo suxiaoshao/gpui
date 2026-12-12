@@ -2,6 +2,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum PlatformExtError {
+    /// The current platform does not implement the requested operation.
+    #[error("operation is unsupported on this platform")]
+    Unsupported,
     #[error("main thread is unavailable")]
     MainThreadUnavailable,
     #[error("failed to load application icon")]
