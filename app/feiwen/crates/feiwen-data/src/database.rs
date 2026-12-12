@@ -689,3 +689,77 @@ fn sync_directory(_path: &Path) -> std::io::Result<()> {
 fn wal_path(path: &Path) -> PathBuf {
     PathBuf::from(format!("{}.wal", path.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use duckdb::DuckdbConnectionManager;
+    use gpui_kit::TestAppContext;
+    use gpui_operation::Phase;
+    use r2d2::Pool;
+
+    use super::{DatabaseResource, DatabaseState, DatabaseStore};
+    use crate::{catalog, initialize_schema};
+
+    #[gpui_kit::test]
+    fn catalog_load_can_fail_then_retry_and_refresh(cx: &mut TestAppContext) {
+        let manager = DuckdbConnectionManager::memory().unwrap();
+        let pool = Pool::builder().max_size(1).build(manager).unwrap();
+        cx.update(|cx| {
+            DatabaseStore::install_global(
+                cx,
+                DatabaseResource {
+                    state: DatabaseState::Ready {
+                        pool: pool.clone(),
+                        completed_backup: None,
+                    },
+                },
+            );
+            catalog::init(cx);
+            catalog::request_load(cx);
+            assert_eq!(catalog::phase(cx), Phase::Loading);
+            catalog::invalidate(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert_eq!(catalog::phase(cx), Phase::Unavailable);
+            assert!(catalog::problem(cx).is_some());
+            assert!(catalog::data(cx).is_none());
+        });
+
+        initialize_schema(&pool.get().unwrap()).unwrap();
+        cx.update(|cx| {
+            catalog::request_load(cx);
+            assert_eq!(catalog::phase(cx), Phase::Retrying);
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert_eq!(catalog::phase(cx), Phase::Ready);
+            assert!(catalog::problem(cx).is_none());
+            assert!(catalog::data(cx).unwrap().tags().is_empty());
+        });
+
+        pool.get()
+            .unwrap()
+            .execute_batch(
+                r#"
+                INSERT INTO novel
+                    (id, name, "desc", is_limit, latest_chapter_name, latest_chapter_id,
+                     word_count, author_name)
+                VALUES (1, 'Novel', '', false, 'Chapter one', 1, 100, 'Author');
+                INSERT INTO tag (id, name) VALUES (7, 'fiction');
+                INSERT INTO novel_tag (novel_id, tag_id) VALUES (1, 'fiction');
+                "#,
+            )
+            .unwrap();
+        cx.update(|cx| {
+            catalog::invalidate(cx);
+            assert_eq!(catalog::phase(cx), Phase::Refreshing);
+            assert!(catalog::data(cx).unwrap().tags().is_empty());
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert_eq!(catalog::phase(cx), Phase::Ready);
+            assert_eq!(catalog::data(cx).unwrap().tags(), &[(7, "fiction".into())]);
+        });
+    }
+}

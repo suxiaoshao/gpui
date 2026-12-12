@@ -203,7 +203,7 @@ impl QueryView {
     pub fn can_search(&self, cx: &App) -> bool {
         !self.is_searching()
             && database::is_ready(cx)
-            && catalog::phase(cx) == gpui_operation::refresh::Phase::Ready
+            && catalog::phase(cx) == gpui_operation::Phase::Ready
     }
 
     pub fn titlebar_summary(&self, i18n: &I18n) -> String {
@@ -226,7 +226,7 @@ impl Render for QueryView {
             }
         });
         let error_label = cx.global::<I18n>().t("query-error-title");
-        let catalog_disabled = catalog::phase(cx) != gpui_operation::refresh::Phase::Ready;
+        let catalog_disabled = catalog::phase(cx) != gpui_operation::Phase::Ready;
         div()
             .flex_1()
             .p_2()
@@ -467,7 +467,7 @@ impl QueryView {
     }
 
     fn render_catalog_status(&self, cx: &mut Context<Self>) -> Option<Div> {
-        use gpui_operation::refresh::Phase;
+        use gpui_operation::Phase;
 
         let phase = catalog::phase(cx);
         if phase == Phase::Ready {
