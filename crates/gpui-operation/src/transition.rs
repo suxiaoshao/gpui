@@ -1,13 +1,13 @@
-/// Delivers an owned message to a state machine.
+/// Delivers an owned message to an owner-defined state machine.
 ///
-/// Named-state implementations consume the current state and return the exact
-/// next named state. Complete runtime operations implement this trait for a
-/// mutable reference, replace their current variant in place, and return `()`.
+/// A runtime implements it for a mutable reference, replaces its current
+/// variant in place and returns what the owner needs to act on.
 ///
 /// ```compile_fail
-/// use gpui_operation::{Cancel, Transition};
+/// use gpui_operation::Transition;
 ///
 /// struct Idle;
+/// struct Cancel;
 ///
 /// // `Idle` does not implement `Transition<Cancel>`, so this will not compile.
 /// let idle = Idle;

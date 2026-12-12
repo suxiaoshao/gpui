@@ -1,246 +1,111 @@
+//! An owner entity drives the operation with real GPUI tasks, the way
+//! applications do: the task reports back by RunId through the entity.
 use std::{
     cell::{Cell, RefCell},
-    fmt,
     future::Future,
     pin::Pin,
     rc::Rc,
     task::{Context as TaskContext, Poll, Waker},
 };
 
-use gpui::{App, AppContext, Task, TestAppContext};
-use gpui_operation::{Cancel, Complete, Load, Repair, Transition, refresh, repair};
-
-// ── Fixtures ────────────────────────────────────────────────────────────
+use gpui::{AppContext as _, Context, Entity, Task, TestAppContext};
+use gpui_operation::{Completion, Operation, Phase};
 
 #[derive(Debug, PartialEq)]
-struct IntData(i32);
+struct Problem;
 
-#[derive(Debug, Clone, PartialEq)]
-struct IntProblem(i32);
+/// Pending until opened, so a test decides when an attempt finishes.
+#[derive(Clone, Default)]
+struct Gate(Rc<(Cell<bool>, RefCell<Option<Waker>>)>);
 
-impl fmt::Display for IntProblem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "problem-{}", self.0)
-    }
-}
-
-impl std::error::Error for IntProblem {}
-
-type AttemptTask = Task<Result<IntData, IntProblem>>;
-type RefreshOperation = refresh::Operation<IntData, IntProblem, AttemptTask>;
-
-#[derive(Default)]
-struct AttemptControl {
-    started: Cell<bool>,
-    dropped: Cell<bool>,
-    ready: Cell<bool>,
-    waker: RefCell<Option<Waker>>,
-}
-
-impl AttemptControl {
-    fn complete(&self) {
-        self.ready.set(true);
-        if let Some(waker) = self.waker.borrow_mut().take() {
+impl Gate {
+    fn open(&self) {
+        self.0.0.set(true);
+        if let Some(waker) = self.0.1.borrow_mut().take() {
             waker.wake();
         }
     }
 }
 
-struct ControlledAttempt {
-    control: Rc<AttemptControl>,
-    value: i32,
-}
-
-impl Future for ControlledAttempt {
-    type Output = Result<IntData, IntProblem>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Self::Output> {
-        self.control.started.set(true);
-        if self.control.ready.get() {
-            Poll::Ready(Ok(IntData(self.value)))
+impl Future for Gate {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<()> {
+        if self.0.0.get() {
+            Poll::Ready(())
         } else {
-            *self.control.waker.borrow_mut() = Some(cx.waker().clone());
+            *self.0.1.borrow_mut() = Some(cx.waker().clone());
             Poll::Pending
         }
     }
 }
 
-impl Drop for ControlledAttempt {
-    fn drop(&mut self) {
-        self.control.dropped.set(true);
-        self.control.waker.borrow_mut().take();
-    }
-}
-
-// ── OP-R5: Cancel drops GPUI task, completion is not routed ─────────────
-
-#[gpui::test]
-fn cancel_drops_pending_gpui_task(cx: &mut TestAppContext) {
-    let control = Rc::new(AttemptControl::default());
-    let task: AttemptTask = cx.update(|cx: &mut App| {
-        let attempt = ControlledAttempt {
-            control: control.clone(),
-            value: 1,
-        };
-        cx.spawn(async move |_cx| attempt.await)
-    });
-
-    let mut operation = RefreshOperation::new();
-    operation.transition(Load(task));
-    cx.run_until_parked();
-    assert!(control.started.get(), "attempt must have reached Pending");
-    assert!(!control.dropped.get());
-
-    operation.transition(Cancel);
-    cx.run_until_parked();
-    assert!(
-        control.dropped.get(),
-        "dropping the running state must cancel and drop its pending future"
-    );
-}
-
-#[gpui::test]
-fn cancelled_gpui_task_cannot_deliver_completion(cx: &mut TestAppContext) {
-    let control = Rc::new(AttemptControl::default());
-    let completion_delivered = Rc::new(Cell::new(false));
-    let delivered = completion_delivered.clone();
-    let task: AttemptTask = cx.update(|cx: &mut App| {
-        let attempt = ControlledAttempt {
-            control: control.clone(),
-            value: 2,
-        };
-        cx.spawn(async move |_cx| {
-            let result = attempt.await;
-            delivered.set(true);
-            result
-        })
-    });
-
-    let mut operation = RefreshOperation::new();
-    operation.transition(Load(task));
-    cx.run_until_parked();
-    assert!(control.started.get(), "attempt must have reached Pending");
-
-    operation.transition(Cancel);
-    control.complete();
-    cx.run_until_parked();
-
-    assert!(
-        !completion_delivered.get(),
-        "a cancelled attempt must not reach its completion route"
-    );
-}
-
-// ── OP-R4: Task completion via self-replacement pattern ─────────────────
-
-/// A minimal Entity owner that holds a running operation state.
 struct Owner {
-    operation: RefreshOperation,
-    completed_flag: Rc<Cell<bool>>,
+    operation: Operation<i32, Problem, Task<()>>,
+    reports: usize,
+    reruns: usize,
 }
 
-#[gpui::test]
-fn task_completion_via_entity_self_replacement(cx: &mut TestAppContext) {
-    let completed_flag = Rc::new(Cell::new(false));
-    let completed_capture = completed_flag.clone();
-
-    let (entity, weak) = cx.update(|cx: &mut App| {
-        let entity = cx.new(move |_| Owner {
-            operation: RefreshOperation::new(),
-            completed_flag: completed_capture.clone(),
+impl Owner {
+    /// Starts an attempt that settles once `gate` opens, with `value`.
+    fn load(&mut self, gate: Gate, value: i32, cx: &mut Context<Self>) {
+        let started = self.operation.start(|run| {
+            cx.spawn(async move |owner, cx| {
+                gate.await;
+                let _ = owner.update(cx, |owner, cx| {
+                    owner.reports += 1;
+                    if let Completion::Settled { rerun: true } =
+                        owner.operation.complete(run, Ok(value))
+                    {
+                        owner.reruns += 1;
+                    }
+                    cx.notify();
+                });
+            })
         });
-        let weak = entity.downgrade();
-        (entity, weak)
-    });
-
-    // Start a load with a task that completes and updates the owner.
-    cx.update(|cx: &mut App| {
-        let task: AttemptTask = cx.spawn({
-            let weak = weak.clone();
-            async move |cx: &mut gpui::AsyncApp| -> Result<IntData, IntProblem> {
-                if let Some(entity) = weak.upgrade() {
-                    entity.update(cx, |owner, cx| {
-                        owner.operation.transition(Complete(Ok(IntData(42))));
-                        owner.completed_flag.set(true);
-                        cx.notify();
-                    });
-                }
-                Ok(IntData(42))
-            }
-        });
-        entity.update(cx, |owner, cx| {
-            owner.operation.transition(Load(task));
-            cx.notify();
-        });
-    });
-
-    // Let the spawned task complete.
-    cx.run_until_parked();
-
-    let is_ready = cx.update(|cx: &mut App| {
-        entity.read_with(cx, |owner, _| {
-            owner.operation.phase() == refresh::Phase::Ready
-        })
-    });
-    assert!(
-        is_ready,
-        "entity should be in Ready state after async completion"
-    );
-
-    let data = cx.update(|cx: &mut App| {
-        entity.read_with(cx, |owner, _| owner.operation.data().map(|data| data.0))
-    });
-    assert_eq!(data, Some(42));
-    assert!(completed_flag.get(), "completion flag should have been set");
-}
-
-// ── OP-R2: Repair cancel restores problem with real GPUI task ───────────
-
-struct RepairProbe {
-    dropped: Rc<Cell<bool>>,
-}
-
-impl Drop for RepairProbe {
-    fn drop(&mut self) {
-        self.dropped.set(true);
+        if started.is_none() {
+            self.operation.queue_rerun();
+        }
     }
 }
 
+fn owner(cx: &mut TestAppContext) -> Entity<Owner> {
+    cx.new(|_| Owner {
+        operation: Operation::new(),
+        reports: 0,
+        reruns: 0,
+    })
+}
+
 #[gpui::test]
-fn repair_cancel_drops_pending_task_and_repair_then_restores_problem(cx: &mut TestAppContext) {
-    let mut operation: repair::Operation<IntData, IntProblem, RepairProbe, AttemptTask> =
-        repair::Operation::new();
-    let load_task: AttemptTask = cx.update(|cx: &mut App| {
-        cx.spawn(async move |_cx| -> Result<IntData, IntProblem> { Err(IntProblem(7)) })
-    });
-    operation.transition(Load(load_task));
-    operation.transition(Complete(Err(IntProblem(7))));
-
-    let control = Rc::new(AttemptControl::default());
-    let repair_task: AttemptTask = cx.update(|cx: &mut App| {
-        let attempt = ControlledAttempt {
-            control: control.clone(),
-            value: 8,
-        };
-        cx.spawn(async move |_cx| attempt.await)
-    });
-    let repair_dropped = Rc::new(Cell::new(false));
-
-    operation.transition(Repair {
-        repair: RepairProbe {
-            dropped: repair_dropped.clone(),
-        },
-        task: repair_task,
-    });
+fn a_cancelled_task_never_settles_the_operation(cx: &mut TestAppContext) {
+    let owner = owner(cx);
+    let gate = Gate::default();
+    owner.update(cx, |owner, cx| owner.load(gate.clone(), 1, cx));
     cx.run_until_parked();
-    assert!(
-        control.started.get(),
-        "repair task must have reached Pending"
-    );
-
-    operation.transition(Cancel);
+    owner.update(cx, |owner, _| assert!(owner.operation.cancel()));
+    gate.open();
     cx.run_until_parked();
-    assert!(control.dropped.get(), "repair task must be dropped");
-    assert!(repair_dropped.get(), "selected repair must be dropped");
-    assert_eq!(operation.problem(), Some(&IntProblem(7)));
+    owner.read_with(cx, |owner, _| {
+        assert_eq!(owner.reports, 0);
+        assert_eq!(owner.operation.phase(), Phase::Idle);
+        assert_eq!(owner.operation.data(), None);
+    });
+}
+
+#[gpui::test]
+fn a_request_during_an_attempt_is_reported_when_it_settles(cx: &mut TestAppContext) {
+    let owner = owner(cx);
+    let gate = Gate::default();
+    owner.update(cx, |owner, cx| {
+        owner.load(gate.clone(), 1, cx);
+        owner.load(gate.clone(), 2, cx);
+    });
+    gate.open();
+    cx.run_until_parked();
+    owner.read_with(cx, |owner, _| {
+        assert_eq!(owner.reports, 1);
+        assert_eq!(owner.operation.data(), Some(&1));
+        assert_eq!(owner.reruns, 1);
+        assert!(!owner.operation.is_running());
+    });
 }

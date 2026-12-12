@@ -5,12 +5,11 @@ description: Implement or modify gpui-operation and its deliberate application i
 
 # GPUI Operation
 
-Use the [README](../../../crates/gpui-operation/README.md) and [guide](../../../crates/gpui-operation/docs/guide.md) for current families and legal messages. Ordinary async code need not adopt this crate.
+Use the [README](../../../crates/gpui-operation/README.md) and [guide](../../../crates/gpui-operation/docs/guide.md) for the current contract. Ordinary async code need not adopt this crate.
 
-- `refresh` repeats a read; `repair` accepts caller-selected recovery. The app chooses recovery and UI behavior.
-- Keep one complete runtime enum in its owner. Its running variant owns the lifecycle-critical task; the application constructs it and routes completion. Do not mirror phase/data/task state.
-- Construct and install a legal start without yielding or synchronous owner re-entry. Route completion through a weak owner or another route that avoids a strong reference cycle.
-- Under abort-on-drop task ownership, cancellation removes the completion route. A producer that survives cancellation needs its own freshness guard. Cancellation cannot undo external side effects.
-- Complete runtime transitions install the final state before dropping user-owned payloads. Preserve this ordering when changing the crate.
+- `Operation` keeps data, problem and the running attempt as independent fields; phase is derived. Do not mirror phase, data or task state in the owner.
+- Create the task in the `start`, `start_repair` or `restart` closure. Route completion through a weak owner with the issued `RunId`. The id is scoped to one operation instance. If a producer can outlive replacement of that instance, check instance identity in the owner before delivering its result or progress.
+- Use `report_progress` and `queue_rerun` instead of a second state machine for progress or requests that arrive while an attempt runs.
+- Cancellation drops the task and keeps data and problem. External effects may already have occurred. Install the final state before releasing the running task, then drop any replaced data or problem.
 
 For UI integration, distinguish empty successful data from unavailable data and decide whether retained data remains usable after failure. Cover affected transitions and task lifetime; keep changed public English/Chinese docs aligned.

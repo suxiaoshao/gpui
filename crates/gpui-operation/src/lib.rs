@@ -1,47 +1,38 @@
-//! Caller-controlled, fallible operation lifecycles via message-driven
-//! transitions.
+//! Caller-controlled, fallible operations.
 //!
-//! The crate provides two families of type-safe state machines:
-//!
-//! - [`refresh`] — repeatable fetches and retries with no explicit repair step.
-//! - [`repair`] — fetches that require a caller-selected repair after a
-//!   problem.
-//!
-//! Each family provides a complete runtime `Operation` enum for long-term
-//! storage, plus concrete named states. Both layers receive owned messages
-//! through [`Transition<Message>`].
-//! Synchronous work can settle directly from `Idle` or `Ready` with [`Settle`];
-//! [`Complete`] is reserved for an active task.
-//!
-//! # Quick start
+//! [`Operation`] keeps three independent fields: the last successful `data`,
+//! the latest `problem`, and the attempt that is `running`. Its [`Phase`] is
+//! derived from them. The caller constructs tasks, routes their results back
+//! and notifies; the operation decides what a result does to the state.
 //!
 //! ```rust
-//! use gpui_operation::{
-//!     Complete, Load, Transition,
-//!     refresh::{Operation, Phase},
-//! };
+//! use gpui_operation::{Completion, Operation, Phase};
 //!
-//! // A running task is just an owned opaque handle the caller constructs.
+//! // A running task is an opaque handle the caller constructs.
 //! struct MyTask;
 //!
-//! let mut operation =
-//!     Operation::<i32, std::io::Error, MyTask>::new();
-//! operation.transition(Load(MyTask));
+//! let mut operation = Operation::<i32, std::io::Error, MyTask>::new();
+//! let run = operation.start(|_run| MyTask).unwrap();
 //! assert_eq!(operation.phase(), Phase::Loading);
-//! operation.transition(Complete(Ok(42)));
+//! assert_eq!(
+//!     operation.complete(run, Ok(42)),
+//!     Completion::Settled { rerun: false }
+//! );
+//! assert_eq!(operation.data(), Some(&42));
+//!
+//! let run = operation.start(|_run| MyTask).unwrap();
+//! let _ = operation.complete(run, Err(std::io::Error::other("offline")));
+//! assert_eq!(operation.phase(), Phase::Degraded);
 //! assert_eq!(operation.data(), Some(&42));
 //! ```
 //!
-//! The caller owns Task construction, task runtime, completion routing, and
-//! notification. The runtime enum owns state matching and payload movement.
+//! [`Transition`] is an independent convention for owner-defined state
+//! machines that receive owned messages; `Operation` does not use it.
 
 #![forbid(unsafe_code)]
 
-mod message;
+mod operation;
 mod transition;
 
-pub use message::{Cancel, Complete, Load, Refresh, Repair, Retry, Settle};
+pub use operation::{Completion, Operation, Phase, RunId};
 pub use transition::Transition;
-
-pub mod refresh;
-pub mod repair;
