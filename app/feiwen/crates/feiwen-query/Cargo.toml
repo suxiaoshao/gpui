@@ -9,6 +9,7 @@ app-i18n.workspace = true
 feiwen-data.workspace = true
 # ui
 gpui-kit.workspace = true
+gpui-store.workspace = true
 gpui-form.workspace = true
 gpui-form-gpui-component.workspace = true
 gpui-operation = { workspace = true, features = ["tracing"] }

@@ -33,7 +33,7 @@ use gpui_component::{
 };
 use gpui_form::{
     Form, FormEvent, FormSchema, Prepared, ValidationMessage,
-    ValidationItemPath, ValidationRequest, ValidationSink, ValidationTrigger, ValidationRule,
+    ValidationRequest, ValidationSink, ValidationTrigger, ValidationRule,
 };
 use gpui_form_gpui_component::{FormInput, FormIntegerInput, IntegerInputState};
 ```
@@ -80,6 +80,10 @@ data. Updating an application catalog does not rewrite the form; the catalog
 owner explicitly asks for validation when that external fact matters.
 
 ### Write a validator
+
+Use ordinary typed paths with the request. Resolve enum cases and optional
+payloads with `resolve_in(&request)`, and read dynamic values with
+`request.try_get(&path)`.
 
 Validation receives one self-consistent snapshot. Read the model through the
 request, and attach an issue to its precise typed path:

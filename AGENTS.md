@@ -6,7 +6,7 @@
 
 ## 文档与技能
 
-[README](README.md) 提供运行入口，[开发索引](docs/dev/README.md) 导航计划。稳定行为归属应用或 crate 的 README/指南。
+[README](README.md) 提供运行入口，[开发索引](docs/dev/README.md) 导航应用边界和共享库指南。稳定行为归属应用或 crate 的 README/指南。
 
 按实际任务使用 `.agents/skills/`：
 

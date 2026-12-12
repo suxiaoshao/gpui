@@ -1,9 +1,6 @@
 use std::collections::HashSet;
 
-use gpui_form::{
-    FormSchema, ValidationDynamicItemsPath, ValidationDynamicPath, ValidationMessage,
-    ValidationRequest, ValidationSink,
-};
+use gpui_form::{DynamicPath, FormSchema, ValidationMessage, ValidationRequest, ValidationSink};
 
 use super::advanced::options::{
     AuthorRelation, BoolRelation, FieldKind, GroupRelation, NumberRelation, SortField,
@@ -195,7 +192,7 @@ impl QueryDraftValidator {
             .then(QueryDraft::FILTERS)
             .then(FilterGroupDraft::CHILDREN);
         let root_nodes = request.items(&root_children);
-        validate_nodes(request.clone(), root_nodes, out);
+        validate_nodes(&request, root_nodes, out);
 
         let sort_items = QueryDraft::ROOT.then(QueryDraft::SORTS);
         for sort in request.items(&sort_items) {
@@ -211,8 +208,8 @@ impl QueryDraftValidator {
 }
 
 fn validate_nodes(
-    request: ValidationRequest<'_, QueryDraft>,
-    nodes: Vec<gpui_form::ValidationItemPath<'_, QueryDraft, FilterNodeDraft>>,
+    request: &ValidationRequest<'_, QueryDraft>,
+    nodes: Vec<gpui_form::ItemPath<QueryDraft, FilterNodeDraft>>,
     out: &mut ValidationSink<'_, QueryDraft>,
 ) {
     for node in nodes {
@@ -222,30 +219,29 @@ fn validate_nodes(
         };
         match value {
             FilterNodeKind::Condition(_) => {
-                let Ok(Some(condition)) = kind.case(FilterNodeKind::CONDITION).resolve(&request)
+                let Ok(Some(condition)) = kind.case(FilterNodeKind::CONDITION).resolve_in(request)
                 else {
                     continue;
                 };
-                validate_condition(request.clone(), condition, out);
+                validate_condition(request, condition, out);
             }
             FilterNodeKind::Group(_) => {
-                let Ok(Some(group)) = kind.case(FilterNodeKind::GROUP).resolve(&request) else {
+                let Ok(Some(group)) = kind.case(FilterNodeKind::GROUP).resolve_in(request) else {
                     continue;
                 };
-                let children: ValidationDynamicItemsPath<'_, QueryDraft, FilterNodeDraft> =
-                    group.then(FilterGroupDraft::CHILDREN);
+                let children = group.then(FilterGroupDraft::CHILDREN);
                 let Ok(children) = request.try_items(&children) else {
                     continue;
                 };
-                validate_nodes(request.clone(), children, out);
+                validate_nodes(request, children, out);
             }
         }
     }
 }
 
 fn validate_condition(
-    request: ValidationRequest<'_, QueryDraft>,
-    condition: ValidationDynamicPath<'_, QueryDraft, FilterConditionDraft>,
+    request: &ValidationRequest<'_, QueryDraft>,
+    condition: DynamicPath<QueryDraft, FilterConditionDraft>,
     out: &mut ValidationSink<'_, QueryDraft>,
 ) {
     let field = condition.then(FilterConditionDraft::FIELD);
@@ -258,7 +254,7 @@ fn validate_condition(
             ValidationMessage::key("query-validation-field"),
         ),
         ConditionField::Text(value) => {
-            let Ok(Some(path)) = field.case(ConditionField::TEXT).resolve(&request) else {
+            let Ok(Some(path)) = field.case(ConditionField::TEXT).resolve_in(request) else {
                 return;
             };
             if value.relation.is_none() {
@@ -277,7 +273,7 @@ fn validate_condition(
             }
         }
         ConditionField::Number(value) => {
-            let Ok(Some(path)) = field.case(ConditionField::NUMBER).resolve(&request) else {
+            let Ok(Some(path)) = field.case(ConditionField::NUMBER).resolve_in(request) else {
                 return;
             };
             let Some(relation) = value.relation else {
@@ -313,7 +309,7 @@ fn validate_condition(
             }
         }
         ConditionField::Bool(value) => {
-            let Ok(Some(path)) = field.case(ConditionField::BOOL).resolve(&request) else {
+            let Ok(Some(path)) = field.case(ConditionField::BOOL).resolve_in(request) else {
                 return;
             };
             if value.relation.is_none() {
@@ -332,7 +328,7 @@ fn validate_condition(
             }
         }
         ConditionField::Tags(value) => {
-            let Ok(Some(path)) = field.case(ConditionField::TAGS).resolve(&request) else {
+            let Ok(Some(path)) = field.case(ConditionField::TAGS).resolve_in(request) else {
                 return;
             };
             let Some(relation) = value.relation else {
@@ -350,7 +346,7 @@ fn validate_condition(
             }
         }
         ConditionField::Author(value) => {
-            let Ok(Some(path)) = field.case(ConditionField::AUTHOR).resolve(&request) else {
+            let Ok(Some(path)) = field.case(ConditionField::AUTHOR).resolve_in(request) else {
                 return;
             };
             let Some(relation) = value.relation else {
@@ -392,7 +388,7 @@ fn validate_condition(
 
 fn validate_number(
     value: &str,
-    path: ValidationDynamicPath<'_, QueryDraft, String>,
+    path: DynamicPath<QueryDraft, String>,
     out: &mut ValidationSink<'_, QueryDraft>,
 ) {
     if value.trim().parse::<i32>().is_err() {

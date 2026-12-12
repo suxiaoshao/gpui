@@ -1,4 +1,4 @@
-mod transition;
+mod projection;
 
 use std::{
     borrow::Cow,
@@ -11,7 +11,6 @@ use std::{
 };
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Subscription, WeakEntity, Window};
-use gpui_operation::Transition as _;
 
 use crate::{
     DynamicPath, Form, FormEvent, FormSchema, PathCore, ResolveError, TotalPath, ValidationMessage,
@@ -19,7 +18,7 @@ use crate::{
     change::{ChangeTargetInfo, ControlOrigin},
 };
 
-use self::transition::{BindingState, Effect, Lifecycle, Message, PendingProjection};
+use self::projection::{BindingState, Lifecycle, PendingProjection};
 
 static NEXT_CONTROL_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -169,11 +168,11 @@ where
 {
     fn refresh(&self, cx: &mut App) {
         if let Some(form) = self.form.upgrade() {
-            let effect = (&mut *self.state.borrow_mut()).transition(Message::RefreshValue {
-                revision: form.read(cx).revision(),
-                editor_sequence: self.shared.editor_sequence.load(Ordering::Acquire),
-            });
-            if matches!(effect, Effect::ScheduleDrain) {
+            let schedule = self.state.borrow_mut().refresh_value(
+                form.read(cx).revision(),
+                self.shared.editor_sequence.load(Ordering::Acquire),
+            );
+            if schedule {
                 schedule_drain(
                     DrainRequest {
                         form: self.form.clone(),
@@ -282,7 +281,7 @@ impl Drop for ControlBinding {
         self.edit_clock.cancel_control(self.shared.control_id);
         self.shared.active.store(false, Ordering::Release);
         self.shared.advance_generation();
-        let _ = (&mut *self.state.borrow_mut()).transition(Message::Drop);
+        self.state.borrow_mut().close();
     }
 }
 
@@ -349,7 +348,7 @@ impl<Root: FormSchema, T: Clone + PartialEq + 'static> ControlWriter<Root, T> {
         self.shared.advance_editor_sequence();
         let revision = form.read(cx).revision();
         if let Some(state) = self.state.upgrade() {
-            let _ = (&mut *state.borrow_mut()).transition(Message::SuppressThrough(revision));
+            state.borrow_mut().suppress_through(revision);
         }
         Some(self.edit_clock.reserve(
             self.shared.control_id,
@@ -711,18 +710,18 @@ where
         let impact = change.impact_info(&subscription_path.target());
         let dynamic_retired = matches!(subscription_path, BindingPath::Dynamic(_))
             && (!subscription_path.is_current(form.read(cx)) || impact.retired());
-        let effect = if dynamic_retired {
+        let schedule = if dynamic_retired {
             subscription_shared.active.store(false, Ordering::Release);
             subscription_shared.advance_generation();
-            (&mut *subscription_state.borrow_mut()).transition(Message::Retire)
+            subscription_state.borrow_mut().retire()
         } else if change.kind() != crate::ModelChangeKind::Edit && impact.is_affected() {
             if !change.is_editor_scoped() {
                 subscription_shared.advance_generation();
             }
-            (&mut *subscription_state.borrow_mut()).transition(Message::QueueValue {
-                revision: change.revision(),
-                editor_sequence: subscription_shared.editor_sequence.load(Ordering::Acquire),
-            })
+            subscription_state.borrow_mut().queue_value(
+                change.revision(),
+                subscription_shared.editor_sequence.load(Ordering::Acquire),
+            )
         } else if impact.value_changed() {
             let self_origin = change.origin().is_some_and(|origin| {
                 origin.control_id == subscription_shared.control_id
@@ -732,19 +731,21 @@ where
                             .load(Ordering::Acquire)
             });
             if self_origin {
-                (&mut *subscription_state.borrow_mut())
-                    .transition(Message::SuppressThrough(change.revision()))
+                subscription_state
+                    .borrow_mut()
+                    .suppress_through(change.revision());
+                false
             } else {
-                (&mut *subscription_state.borrow_mut()).transition(Message::QueueValue {
-                    revision: change.revision(),
-                    editor_sequence: subscription_shared.editor_sequence.load(Ordering::Acquire),
-                })
+                subscription_state.borrow_mut().queue_value(
+                    change.revision(),
+                    subscription_shared.editor_sequence.load(Ordering::Acquire),
+                )
             }
         } else {
-            Effect::None
+            false
         };
 
-        if matches!(effect, Effect::ScheduleDrain) {
+        if schedule {
             schedule_drain(
                 DrainRequest {
                     form: subscription_form.clone(),
@@ -810,12 +811,12 @@ where
         };
         let _ = window.update(cx, |_, window, cx| {
             owner.update(cx, |owner, cx| {
-                let effect = (&mut *state.borrow_mut()).transition(Message::Drain);
-                match effect {
-                    Effect::Deliver(PendingProjection::Retired) => {
+                let projection = state.borrow_mut().drain();
+                match projection {
+                    Some(PendingProjection::Retired) => {
                         projector(owner, ControlProjection::Retired, window, cx);
                     }
-                    Effect::Deliver(PendingProjection::Value {
+                    Some(PendingProjection::Value {
                         editor_sequence, ..
                     }) => {
                         if !shared.active.load(Ordering::Acquire)
@@ -845,10 +846,10 @@ where
                         let Some(value) = value else {
                             shared.active.store(false, Ordering::Release);
                             shared.advance_generation();
-                            let _ = (&mut *state.borrow_mut()).transition(Message::Retire);
+                            state.borrow_mut().retire();
                             if matches!(
-                                (&mut *state.borrow_mut()).transition(Message::Drain),
-                                Effect::Deliver(PendingProjection::Retired)
+                                state.borrow_mut().drain(),
+                                Some(PendingProjection::Retired)
                             ) {
                                 projector(owner, ControlProjection::Retired, window, cx);
                             }
@@ -856,7 +857,7 @@ where
                         };
                         projector(owner, ControlProjection::Value(value), window, cx);
                     }
-                    Effect::None | Effect::ScheduleDrain => {}
+                    None => {}
                 }
             });
         });

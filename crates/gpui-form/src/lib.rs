@@ -42,9 +42,7 @@ pub use mapping::{
 };
 pub use path::{
     CaseResolver, DynamicItemsPath, DynamicPath, IntoItemsPath, IntoTotalPath, ItemPath,
-    OptionalResolver, PathEdge, Position, TotalItemsPath, TotalPath, ValidationCaseResolver,
-    ValidationDynamicItemsPath, ValidationDynamicPath, ValidationItemPath,
-    ValidationOptionalResolver, ValidationPathEdge,
+    OptionalResolver, PathEdge, Position, TotalItemsPath, TotalPath,
 };
 pub use schema::{
     CaseDef, ChildDef, FieldDef, FieldSchema, FormSchema, ItemsDef, RequiredValue, RootDef,
@@ -54,8 +52,8 @@ pub use submit::{FormVersion, Prepared};
 pub use topology::PathKey;
 pub use validation::{
     ErrorParamValue, ErrorParams, RuleId, RuleRegistrationError, ValidationIssue,
-    ValidationMessage, ValidationPath, ValidationReport, ValidationRequest, ValidationRule,
-    ValidationSink, ValidationSource, ValidationTrigger,
+    ValidationMessage, ValidationReport, ValidationRequest, ValidationRule, ValidationSink,
+    ValidationSource, ValidationTrigger,
 };
 
 pub(crate) use path::PathCore;

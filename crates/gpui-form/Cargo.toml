@@ -16,7 +16,6 @@ garde-adapter = ["dep:garde"]
 garde = { workspace = true, optional = true }
 gpui = { workspace = true }
 gpui-form-macros = { workspace = true }
-gpui-operation = { workspace = true }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

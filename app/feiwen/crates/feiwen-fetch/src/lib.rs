@@ -25,7 +25,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use gpui_operation::Transition;
-use gpui_store::Store;
+use gpui_store::ObserveExt as _;
 use tokio::sync::Mutex;
 use tracing::{Instrument, Level, event};
 
@@ -50,7 +50,7 @@ const LOG_ELAPSED_COLUMN: f32 = 96.;
 const LOG_DETAIL_COLUMN: f32 = 520.;
 
 pub struct FetchView {
-    task_state: Store<FetchRun>,
+    task_state: Entity<FetchRun>,
     fetch_lock: Arc<Mutex<()>>,
     form: Entity<Form<FetchDraft>>,
     log_table: Entity<TableState<FetchLogTableDelegate>>,
@@ -70,16 +70,15 @@ pub struct FetchView {
 impl FetchView {
     pub fn summary(&self, cx: &App) -> Option<SharedString> {
         let i18n = cx.global::<I18n>();
-        self.task_state.read(cx, |run| {
-            run.has_visible_summary()
-                .then(|| run.summary_text(i18n))
-                .flatten()
-                .map(Into::into)
-        })
+        let run = self.task_state.read(cx);
+        run.has_visible_summary()
+            .then(|| run.summary_text(i18n))
+            .flatten()
+            .map(Into::into)
     }
 
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let task_state = Store::new(cx, FetchRun::default());
+        let task_state = cx.new(|_| FetchRun::default());
         let (url_placeholder, start_page_placeholder, end_page_placeholder, cookie_placeholder) = {
             let i18n = cx.global::<I18n>();
             (
@@ -150,7 +149,7 @@ impl FetchView {
         });
 
         let _subscriptions = vec![
-            task_state.observe(cx, |view, _, cx| {
+            cx.observe_now(&task_state, |view, _, cx| {
                 view.log_table.update(cx, |table, cx| {
                     table.refresh(cx);
                     cx.notify();
@@ -183,7 +182,7 @@ impl FetchView {
     }
 
     pub fn is_running(&self, cx: &App) -> bool {
-        self.task_state.read(cx, FetchRun::is_running)
+        self.task_state.read(cx).is_running()
     }
 
     pub fn can_start(&self, cx: &App) -> bool {
@@ -197,8 +196,7 @@ impl FetchView {
     }
 
     pub fn titlebar_summary(&self, i18n: &I18n, cx: &App) -> String {
-        self.task_state
-            .read(cx, |state| state.titlebar_summary(i18n))
+        self.task_state.read(cx).titlebar_summary(i18n)
     }
 
     fn resume_fetch(&mut self, cx: &mut Context<Self>) {
@@ -210,14 +208,14 @@ impl FetchView {
     }
 
     fn interrupt_fetch(&mut self, cx: &mut Context<Self>) {
-        self.task_state
-            .update(cx, |state| state.transition(FetchMessage::Interrupt));
+        self.task_state.update(cx, |state, cx| {
+            state.transition(FetchMessage::Interrupt);
+            cx.notify();
+        });
     }
 
     fn load_snapshot_into_form(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self
-            .task_state
-            .read(cx, |state| state.snapshot().map(FetchDraft::from));
+        let snapshot = self.task_state.read(cx).snapshot().map(FetchDraft::from);
         if let Some(snapshot) = snapshot {
             self.form.update(cx, |form, cx| {
                 form.replace(snapshot, gpui_form::DraftPolicy::Discard, cx)
@@ -228,7 +226,7 @@ impl FetchView {
 
     fn start_fetch_from(&mut self, mode: RunMode, cx: &mut Context<Self>) {
         event!(Level::INFO, mode = mode.label(), "starting fetch request");
-        if self.task_state.read(cx, FetchRun::is_running) {
+        if self.task_state.read(cx).is_running() {
             event!(
                 Level::INFO,
                 mode = mode.label(),
@@ -261,7 +259,7 @@ impl FetchView {
                     error = %err,
                     "failed to get database pool for fetch"
                 );
-                self.task_state.update(cx, |state| {
+                self.task_state.update(cx, |state, cx| {
                     state.transition(FetchMessage::Rejected {
                         request: fresh_request.clone(),
                         error: FetchPageError {
@@ -273,19 +271,19 @@ impl FetchView {
                             message: err.to_string().into(),
                         },
                     });
+                    cx.notify();
                 });
                 return;
             }
         };
 
         let (request, clear_logs) = {
-            let state = self.task_state.read(cx, |state| {
-                (
-                    state.snapshot().cloned(),
-                    state.last_success_page(),
-                    state.failed_page(),
-                )
-            });
+            let run = self.task_state.read(cx);
+            let state = (
+                run.snapshot().cloned(),
+                run.last_success_page(),
+                run.failed_page(),
+            );
             let start_page = match mode {
                 RunMode::Fresh => fresh_request.as_ref().unwrap().start_page,
                 RunMode::ResumeInterrupted => {
@@ -377,8 +375,10 @@ impl FetchView {
             while let Ok(message) = progress_rx.recv().await {
                 if owner
                     .update(cx, |view, cx| {
-                        view.task_state
-                            .update(cx, |state| state.transition(message));
+                        view.task_state.update(cx, |state, cx| {
+                            state.transition(message);
+                            cx.notify();
+                        });
                     })
                     .is_err()
                 {
@@ -387,12 +387,13 @@ impl FetchView {
             }
             worker.await;
         });
-        self.task_state.update(cx, |state| {
+        self.task_state.update(cx, |state, cx| {
             state.transition(FetchMessage::Start {
                 request,
                 clear_logs,
                 task,
             });
+            cx.notify();
         });
     }
 }
@@ -423,7 +424,7 @@ impl Render for FetchView {
                 table.refresh(cx);
             }
         });
-        let is_running = self.task_state.read(cx, FetchRun::is_running);
+        let is_running = self.task_state.read(cx).is_running();
         div()
             .h_full()
             .w_full()
@@ -539,9 +540,8 @@ impl FetchView {
 
     fn render_status_panel(&self, cx: &mut Context<Self>) -> Div {
         let section_status = cx.global::<I18n>().t("fetch-section-status");
-        let (status, snapshot) = self
-            .task_state
-            .read(cx, |state| (state.status(), state.snapshot().cloned()));
+        let state = self.task_state.read(cx);
+        let (status, snapshot) = (state.status(), state.snapshot().cloned());
         let status_body = match &status {
             FetchStatus::Idle => self.render_idle_status(cx),
             FetchStatus::Running(progress) => self.render_progress_status(progress, cx),
@@ -974,19 +974,16 @@ fn metric_card(
 
 struct FetchLogTableDelegate {
     rem_size: Pixels,
-    task_state: Store<FetchRun>,
+    task_state: Entity<FetchRun>,
 }
 
 impl FetchLogTableDelegate {
     fn log_at(&self, row_ix: usize, cx: &App) -> Option<FetchPageLog> {
-        self.task_state.read(cx, |state| {
-            state
-                .logs()
-                .len()
-                .checked_sub(row_ix + 1)
-                .and_then(|ix| state.logs().get(ix))
-                .cloned()
-        })
+        let logs = self.task_state.read(cx).logs();
+        logs.len()
+            .checked_sub(row_ix + 1)
+            .and_then(|ix| logs.get(ix))
+            .cloned()
     }
 
     fn status_cell(log: &FetchPageLog, cx: &mut Context<TableState<Self>>) -> Div {
@@ -1025,7 +1022,7 @@ impl TableDelegate for FetchLogTableDelegate {
     }
 
     fn rows_count(&self, cx: &App) -> usize {
-        self.task_state.read(cx, |state| state.logs().len())
+        self.task_state.read(cx).logs().len()
     }
 
     fn column(&self, col_ix: usize, cx: &App) -> Column {

@@ -18,7 +18,7 @@ User input does not immediately project back to its source control. Programmatic
 
 ## Validation and saves
 
-Validation uses one snapshot-bound request for model and path resolution. Pending work is version-bound and cancelled before a new model revision is published; completed facts invalidate only at intersecting scopes. Pending validation blocks preparation.
+Validation resolves ordinary typed paths against one immutable model and topology snapshot. Check the session and occurrence before reading or attaching issues. A saved dynamic path can be used later only while its occurrence and session still match. Pending work is version-bound and cancelled before a new model revision is published; completed facts invalidate only at intersecting scopes. Pending validation blocks preparation.
 
 Rules have stable owner IDs, explicit input dependencies and optional occurrence identity; result replacement is per owner across triggers, including empty results. Started rules recheck on dependency changes; drafts block dependent rules. Required and Garde have deterministic owners; synchronous replacement cannot clear async/control owners.
 
@@ -26,7 +26,7 @@ Native callbacks synchronously reserve shared edit tickets before defer. Pending
 
 A prepared snapshot carries a session-bound version. Rebase a saved model only when that version is still current. Lifecycle/occurrence checks protect deferred writes; a revision advance alone must not reject consecutive valid user input.
 
-Private transition machinery belongs inside Form. Commit model/topology, update validation, route bindings, then publish and drain native projection after releasing the Form borrow. Applications consume the public API and own persistence and notifications.
+Form owns revision advances and event publication. Commit model/topology, update validation, route bindings, then publish and drain native projection after releasing the Form borrow. Applications consume the public API and own persistence and notifications.
 
 ## Draft lifecycle, baseline and mapping
 

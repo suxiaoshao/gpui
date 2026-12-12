@@ -30,7 +30,7 @@ use gpui_component::{
 };
 use gpui_form::{
     Form, FormEvent, FormSchema, Prepared, ValidationMessage,
-    ValidationItemPath, ValidationRequest, ValidationSink, ValidationTrigger, ValidationRule,
+    ValidationRequest, ValidationSink, ValidationTrigger, ValidationRule,
 };
 use gpui_form_gpui_component::{FormInput, FormIntegerInput, IntegerInputState};
 ```
@@ -75,6 +75,8 @@ let form: Entity<Form<ProviderDraft>> = cx.new(|_| {
 外部事实会影响规则时，catalog owner 显式请求校验。
 
 ### 编写 validator
+
+校验使用普通的类型化路径。通过 `resolve_in(&request)` 解析枚举分支或可选值，通过 `request.try_get(&path)` 读取动态路径的值。
 
 校验会收到一个自洽的 snapshot。通过 request 读取 model，并把 issue 附着到精确的 typed path：
 

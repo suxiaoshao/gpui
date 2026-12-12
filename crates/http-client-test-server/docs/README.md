@@ -1,7 +1,5 @@
 # HTTP Client Test Server 文档
 
-- [开发文档](dev/README.md)
-
 ## Postman 重定向观察示例
 
 运行：

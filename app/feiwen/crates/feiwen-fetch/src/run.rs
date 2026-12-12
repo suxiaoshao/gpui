@@ -537,9 +537,8 @@ pub(super) fn retry_page_after_failure(
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{AppContext as _, Task, TestAppContext};
+    use gpui_kit::{AppContext as _, Entity, Task, TestAppContext};
     use gpui_operation::Transition;
-    use gpui_store::Store;
 
     use super::*;
 
@@ -593,25 +592,26 @@ mod tests {
     }
 
     struct FetchOwner {
-        run: Store<FetchRun>,
+        run: Entity<FetchRun>,
     }
 
     #[gpui_kit::test]
-    async fn dropping_non_global_owner_cancels_task_without_a_store_cycle(cx: &mut TestAppContext) {
+    async fn dropping_owner_cancels_task_without_an_entity_cycle(cx: &mut TestAppContext) {
         let owner = cx.new(|cx| FetchOwner {
-            run: Store::new(cx, FetchRun::default()),
+            run: cx.new(|_| FetchRun::default()),
         });
         let weak_owner = owner.downgrade();
         owner.update(cx, |owner, cx| {
             let task = cx.spawn(async move |_owner, _cx| {
                 std::future::pending::<()>().await;
             });
-            owner.run.update(cx, |run| {
+            owner.run.update(cx, |run, cx| {
                 run.transition(FetchMessage::Start {
                     request: request("test"),
                     clear_logs: true,
                     task,
                 });
+                cx.notify();
             });
         });
 

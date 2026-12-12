@@ -19,6 +19,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use gpui_operation::Transition;
+use gpui_store::ObserveExt as _;
 use results_table::ResultsTableDelegate;
 use std::time::Instant;
 use tracing::{Level, event};
@@ -146,15 +147,16 @@ impl QueryView {
     }
 
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let catalog = catalog::entity(cx);
         let _subscriptions = vec![
-            catalog::store(cx).observe_select_in(
-                cx,
+            cx.observe_select_in(
+                &catalog,
                 window,
                 |state: &catalog::QueryCatalogState| (state.phase(), state.problem().cloned()),
                 |_, _, _, cx| cx.notify(),
             ),
-            catalog::store(cx).observe_select_in(
-                cx,
+            cx.observe_select_in(
+                &catalog,
                 window,
                 |state: &catalog::QueryCatalogState| state.data().cloned(),
                 |view, options, window, cx| {

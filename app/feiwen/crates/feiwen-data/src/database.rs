@@ -3,13 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gpui_kit::{App, AppContext, Task};
+use gpui_kit::{App, AppContext, Entity, Global, Task};
 use gpui_operation::Transition;
-use gpui_store::Store;
 
 use super::{DbConn, establish_connection_at, get_data_url, open_connection_at, validate_schema};
 
-pub type DatabaseStore = Store<DatabaseResource>;
+struct Database(Entity<DatabaseResource>);
+impl Global for Database {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabasePhase {
@@ -244,13 +244,19 @@ fn settled(result: Result<DatabaseReady, DatabaseProblem>) -> DatabaseState {
     }
 }
 
+fn install(resource: DatabaseResource, cx: &mut App) -> Entity<DatabaseResource> {
+    let database = cx.new(|_| resource);
+    cx.set_global(Database(database.clone()));
+    database
+}
+
 pub fn init(cx: &mut App) {
     let path = get_data_url(cx);
-    let database = DatabaseStore::install_global(
-        cx,
+    let database = install(
         DatabaseResource {
             state: DatabaseState::Loading { task: None },
         },
+        cx,
     );
     let task = cx.spawn(async move |cx| {
         let result = cx
@@ -268,9 +274,10 @@ pub fn init(cx: &mut App) {
             })
             .await;
         cx.update(|cx| {
-            store(cx).update(cx, |resource| {
+            entity(cx).update(cx, |resource, cx| {
                 if matches!(resource.state, DatabaseState::Loading { .. }) {
                     resource.transition(DatabaseMessage::Loaded(result));
+                    cx.notify();
                 }
             });
             if is_ready(cx) {
@@ -278,19 +285,19 @@ pub fn init(cx: &mut App) {
             }
         });
     });
-    database.update(cx, |resource| {
+    database.update(cx, |resource, _| {
         if let DatabaseState::Loading { task: slot } = &mut resource.state {
             *slot = Some(task);
         }
     });
 }
 
-pub fn store(cx: &impl AppContext) -> DatabaseStore {
-    DatabaseStore::global(cx)
+pub fn entity(cx: &impl AppContext) -> Entity<DatabaseResource> {
+    cx.read_global(|database: &Database, _| database.0.clone())
 }
 
 pub fn phase(cx: &impl AppContext) -> DatabasePhase {
-    store(cx).read(cx, DatabaseResource::phase)
+    entity(cx).read_with(cx, |resource, _| resource.phase())
 }
 
 pub fn is_ready(cx: &impl AppContext) -> bool {
@@ -298,7 +305,7 @@ pub fn is_ready(cx: &impl AppContext) -> bool {
 }
 
 pub fn ready_pool(cx: &impl AppContext) -> Result<DbConn, DatabaseProblem> {
-    store(cx).read(cx, |resource| match &resource.state {
+    entity(cx).read_with(cx, |resource, _| match &resource.state {
         DatabaseState::Ready { pool, .. } => Ok(pool.clone()),
         DatabaseState::Unavailable { problem } | DatabaseState::Repairing { problem, .. } => {
             Err(problem.clone())
@@ -337,15 +344,17 @@ fn request_repair(repair: DatabaseRepair, cx: &mut App) {
             complete_repair(result, cx);
         });
     });
-    store(cx).update(cx, |resource| {
+    entity(cx).update(cx, |resource, cx| {
         resource.transition(DatabaseMessage::Repair { repair, task });
+        cx.notify();
     });
 }
 
 fn complete_repair(result: Result<DatabaseReady, DatabaseProblem>, cx: &mut App) {
-    let accepted = store(cx).update(cx, |resource| {
+    let accepted = entity(cx).update(cx, |resource, cx| {
         if matches!(resource.state, DatabaseState::Repairing { .. }) {
             resource.transition(DatabaseMessage::Repaired(result));
+            cx.notify();
             true
         } else {
             false
@@ -697,7 +706,7 @@ mod tests {
     use gpui_operation::Phase;
     use r2d2::Pool;
 
-    use super::{DatabaseResource, DatabaseState, DatabaseStore};
+    use super::{DatabaseResource, DatabaseState, install};
     use crate::{catalog, initialize_schema};
 
     #[gpui_kit::test]
@@ -705,14 +714,14 @@ mod tests {
         let manager = DuckdbConnectionManager::memory().unwrap();
         let pool = Pool::builder().max_size(1).build(manager).unwrap();
         cx.update(|cx| {
-            DatabaseStore::install_global(
-                cx,
+            install(
                 DatabaseResource {
                     state: DatabaseState::Ready {
                         pool: pool.clone(),
                         completed_backup: None,
                     },
                 },
+                cx,
             );
             catalog::init(cx);
             catalog::request_load(cx);

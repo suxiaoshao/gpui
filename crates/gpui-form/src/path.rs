@@ -6,8 +6,7 @@ use gpui::{App, Context, Entity, Window};
 
 use crate::{
     CaseDef, ChildDef, FieldDef, Form, FormSchema, ItemToken, ItemsDef, MutationError, PathKey,
-    ResolveError, RootDef, TopologyError, ValidationIssue, ValidationMessage, ValidationPath,
-    ValidationRequest, ValidationSink, ValidationTrigger,
+    ResolveError, RootDef, TopologyError, ValidationIssue, ValidationRequest, ValidationTrigger,
     topology::{CanonicalAddress, DynamicGuard, SessionId, root_address},
 };
 use access::{Access, CaseAccess, FieldAccess, ItemAccess, OptionalAccess, RootAccess};
@@ -160,66 +159,6 @@ pub struct ItemPath<Root: FormSchema, Item: FormSchema> {
     token: ItemToken,
 }
 
-/// A dynamic path that is valid only for one validation request snapshot.
-///
-/// It can be composed and used to read or report validation issues, but it has
-/// no mutation or control-binding API.
-pub struct ValidationDynamicPath<'a, Root: FormSchema, T: 'static> {
-    pub(crate) core: PathCore<Root, T>,
-    marker: PhantomData<&'a ()>,
-}
-
-impl<Root: FormSchema, T: 'static> Clone for ValidationDynamicPath<'_, Root, T> {
-    fn clone(&self) -> Self {
-        Self {
-            core: self.core.clone(),
-            marker: PhantomData,
-        }
-    }
-}
-
-/// A collection path that is valid only for one validation request snapshot.
-pub struct ValidationDynamicItemsPath<'a, Root: FormSchema, Item: FormSchema> {
-    pub(crate) core: PathCore<Root, Vec<Item>>,
-    marker: PhantomData<&'a ()>,
-}
-
-impl<Root: FormSchema, Item: FormSchema> Clone for ValidationDynamicItemsPath<'_, Root, Item> {
-    fn clone(&self) -> Self {
-        Self {
-            core: self.core.clone(),
-            marker: PhantomData,
-        }
-    }
-}
-
-/// An item occurrence that is valid only for one validation request snapshot.
-pub struct ValidationItemPath<'a, Root: FormSchema, Item: FormSchema> {
-    path: ValidationDynamicPath<'a, Root, Item>,
-}
-
-impl<Root: FormSchema, Item: FormSchema> Clone for ValidationItemPath<'_, Root, Item> {
-    fn clone(&self) -> Self {
-        Self {
-            path: self.path.clone(),
-        }
-    }
-}
-
-pub struct ValidationCaseResolver<'a, Root, Enum, Payload>
-where
-    Root: FormSchema,
-    Enum: FormSchema,
-    Payload: FormSchema,
-{
-    path: ValidationDynamicPath<'a, Root, Enum>,
-    case: CaseDef<Enum, Payload>,
-}
-
-pub struct ValidationOptionalResolver<'a, Root: FormSchema, T: FormSchema> {
-    path: ValidationDynamicPath<'a, Root, Option<T>>,
-}
-
 impl<Root: FormSchema, Item: FormSchema> Clone for ItemPath<Root, Item> {
     fn clone(&self) -> Self {
         Self {
@@ -248,13 +187,6 @@ pub trait PathEdge<Root: FormSchema, Owner: 'static>: sealed::Sealed + Sized {
 
     fn __from_total(self, parent: TotalPath<Root, Owner>) -> Self::TotalOutput;
     fn __from_dynamic(self, parent: DynamicPath<Root, Owner>) -> Self::DynamicOutput;
-}
-
-#[doc(hidden)]
-pub trait ValidationPathEdge<'a, Root: FormSchema, Owner: 'static>: sealed::Sealed + Sized {
-    type Output;
-
-    fn __from_validation(self, parent: ValidationDynamicPath<'a, Root, Owner>) -> Self::Output;
 }
 
 impl<Owner, T> sealed::Sealed for FieldDef<Owner, T> {}
@@ -312,45 +244,6 @@ impl<Root: FormSchema, Owner: 'static, T: FormSchema> PathEdge<Root, Owner> for 
     }
 }
 
-impl<'a, Root: FormSchema, Owner: 'static, T: 'static> ValidationPathEdge<'a, Root, Owner>
-    for FieldDef<Owner, T>
-{
-    type Output = ValidationDynamicPath<'a, Root, T>;
-
-    fn __from_validation(self, parent: ValidationDynamicPath<'a, Root, Owner>) -> Self::Output {
-        ValidationDynamicPath {
-            core: parent.core.then(self.name(), self.read(), self.read_mut()),
-            marker: PhantomData,
-        }
-    }
-}
-
-impl<'a, Root: FormSchema, Owner: 'static, T: 'static> ValidationPathEdge<'a, Root, Owner>
-    for ChildDef<Owner, T>
-{
-    type Output = ValidationDynamicPath<'a, Root, T>;
-
-    fn __from_validation(self, parent: ValidationDynamicPath<'a, Root, Owner>) -> Self::Output {
-        ValidationDynamicPath {
-            core: parent.core.then(self.name(), self.read(), self.read_mut()),
-            marker: PhantomData,
-        }
-    }
-}
-
-impl<'a, Root: FormSchema, Owner: 'static, T: FormSchema> ValidationPathEdge<'a, Root, Owner>
-    for ItemsDef<Owner, T>
-{
-    type Output = ValidationDynamicItemsPath<'a, Root, T>;
-
-    fn __from_validation(self, parent: ValidationDynamicPath<'a, Root, Owner>) -> Self::Output {
-        ValidationDynamicItemsPath {
-            core: parent.core.then(self.name(), self.read(), self.read_mut()),
-            marker: PhantomData,
-        }
-    }
-}
-
 impl<Root: FormSchema> RootDef<Root> {
     pub fn then<Edge>(self, edge: Edge) -> Edge::TotalOutput
     where
@@ -377,69 +270,6 @@ impl<Root: FormSchema, T: 'static> DynamicPath<Root, T> {
         Edge: PathEdge<Root, T>,
     {
         edge.__from_dynamic(self)
-    }
-}
-
-impl<'a, Root: FormSchema, T: 'static> ValidationDynamicPath<'a, Root, T> {
-    pub fn then<Edge>(self, edge: Edge) -> Edge::Output
-    where
-        Edge: ValidationPathEdge<'a, Root, T>,
-    {
-        edge.__from_validation(self)
-    }
-}
-
-impl<'a, Root: FormSchema, Enum: FormSchema> ValidationDynamicPath<'a, Root, Enum> {
-    pub fn case<Payload: FormSchema>(
-        self,
-        case: CaseDef<Enum, Payload>,
-    ) -> ValidationCaseResolver<'a, Root, Enum, Payload> {
-        ValidationCaseResolver { path: self, case }
-    }
-}
-
-impl<'a, Root: FormSchema, T: FormSchema> ValidationDynamicPath<'a, Root, Option<T>> {
-    pub fn some(self) -> ValidationOptionalResolver<'a, Root, T> {
-        ValidationOptionalResolver { path: self }
-    }
-}
-
-impl<'a, Root: FormSchema, Item: FormSchema> ValidationItemPath<'a, Root, Item> {
-    pub fn then<Edge>(self, edge: Edge) -> Edge::Output
-    where
-        Edge: ValidationPathEdge<'a, Root, Item>,
-    {
-        edge.__from_validation(self.path)
-    }
-
-    pub fn case<Payload: FormSchema>(
-        self,
-        case: CaseDef<Item, Payload>,
-    ) -> ValidationCaseResolver<'a, Root, Item, Payload> {
-        self.path.case(case)
-    }
-}
-
-impl<'a, Root, Enum, Payload> ValidationCaseResolver<'a, Root, Enum, Payload>
-where
-    Root: FormSchema,
-    Enum: FormSchema,
-    Payload: FormSchema,
-{
-    pub fn resolve(
-        self,
-        request: &ValidationRequest<'a, Root>,
-    ) -> Result<Option<ValidationDynamicPath<'a, Root, Payload>>, ResolveError> {
-        request.try_case(self.path, self.case)
-    }
-}
-
-impl<'a, Root: FormSchema, T: FormSchema> ValidationOptionalResolver<'a, Root, T> {
-    pub fn resolve(
-        self,
-        request: &ValidationRequest<'a, Root>,
-    ) -> Result<Option<ValidationDynamicPath<'a, Root, T>>, ResolveError> {
-        request.try_some(self.path)
     }
 }
 
@@ -739,6 +569,15 @@ impl<Root: FormSchema, Enum: FormSchema, Payload: FormSchema> CaseResolver<Root,
         }
         locate_case_in(self.core, form.value(), form.topology(), self.case)
     }
+
+    /// Resolves the case against the request's immutable model and topology.
+    pub fn resolve_in(
+        self,
+        request: &ValidationRequest<'_, Root>,
+    ) -> Result<Option<DynamicPath<Root, Payload>>, ResolveError> {
+        request.check_dynamic_core(&self.core)?;
+        locate_case_in_snapshot(self.core, request.model(), &request.topology, self.case)
+    }
 }
 
 pub struct OptionalResolver<Root: FormSchema, T: FormSchema> {
@@ -757,6 +596,15 @@ impl<Root: FormSchema, T: FormSchema> OptionalResolver<Root, T> {
             self.core.check(form)?;
         }
         locate_some_in(self.core, form.value(), form.topology())
+    }
+
+    /// Resolves the optional payload against the request's immutable snapshot.
+    pub fn resolve_in(
+        self,
+        request: &ValidationRequest<'_, Root>,
+    ) -> Result<Option<DynamicPath<Root, T>>, ResolveError> {
+        request.check_dynamic_core(&self.core)?;
+        locate_some_in_snapshot(self.core, request.model(), &request.topology)
     }
 }
 
@@ -910,7 +758,7 @@ pub(crate) fn item_paths_in<Root: FormSchema, Item: FormSchema>(
     item_paths_in_snapshot(core, model, &snapshot)
 }
 
-fn item_paths_in_snapshot<Root: FormSchema, Item: FormSchema>(
+pub(crate) fn item_paths_in_snapshot<Root: FormSchema, Item: FormSchema>(
     core: &PathCore<Root, Vec<Item>>,
     model: &Root,
     topology: &crate::topology::TopologySnapshot,
@@ -991,54 +839,6 @@ fn make_item_path_in_snapshot<Root: FormSchema, Item: FormSchema>(
         collection_access: core.access.clone(),
         token,
     }
-}
-
-pub(crate) fn validation_item_paths_in<'a, Root: FormSchema, Item: FormSchema>(
-    core: &PathCore<Root, Vec<Item>>,
-    model: &'a Root,
-    topology: &crate::topology::TopologySnapshot,
-) -> Result<Vec<ValidationItemPath<'a, Root, Item>>, ResolveError> {
-    Ok(item_paths_in_snapshot(core, model, topology)?
-        .into_iter()
-        .map(|item| ValidationItemPath {
-            path: ValidationDynamicPath {
-                core: item.path.core,
-                marker: PhantomData,
-            },
-        })
-        .collect())
-}
-
-pub(crate) fn validation_case_in<'a, Root, Enum, Payload>(
-    core: PathCore<Root, Enum>,
-    model: &'a Root,
-    topology: &crate::topology::TopologySnapshot,
-    case: CaseDef<Enum, Payload>,
-) -> Result<Option<ValidationDynamicPath<'a, Root, Payload>>, ResolveError>
-where
-    Root: FormSchema,
-    Enum: FormSchema,
-    Payload: FormSchema,
-{
-    Ok(
-        locate_case_in_snapshot(core, model, topology, case)?.map(|path| ValidationDynamicPath {
-            core: path.core,
-            marker: PhantomData,
-        }),
-    )
-}
-
-pub(crate) fn validation_some_in<'a, Root: FormSchema, T: FormSchema>(
-    core: PathCore<Root, Option<T>>,
-    model: &'a Root,
-    topology: &crate::topology::TopologySnapshot,
-) -> Result<Option<ValidationDynamicPath<'a, Root, T>>, ResolveError> {
-    Ok(
-        locate_some_in_snapshot(core, model, topology)?.map(|path| ValidationDynamicPath {
-            core: path.core,
-            marker: PhantomData,
-        }),
-    )
 }
 
 impl<Root: FormSchema, Item: FormSchema> TotalItemsPath<Root, Item> {
@@ -1542,107 +1342,3 @@ macro_rules! impl_definition_resolvers {
 
 impl_definition_resolvers!(FieldDef);
 impl_definition_resolvers!(ChildDef);
-
-impl<Root: FormSchema, T> crate::validation::sealed::Sealed for FieldDef<Root, T> {}
-impl<Root: FormSchema, T> crate::validation::sealed::Sealed for ChildDef<Root, T> {}
-impl<Root: FormSchema, T: 'static> crate::validation::sealed::Sealed for TotalPath<Root, T> {}
-impl<Root: FormSchema, T: 'static> crate::validation::sealed::Sealed
-    for ValidationDynamicPath<'_, Root, T>
-{
-}
-impl<Root: FormSchema, T: FormSchema> crate::validation::sealed::Sealed
-    for ValidationDynamicItemsPath<'_, Root, T>
-{
-}
-impl<Root: FormSchema, T: FormSchema> crate::validation::sealed::Sealed
-    for ValidationItemPath<'_, Root, T>
-{
-}
-
-macro_rules! impl_definition_validation_path {
-    ($definition:ident) => {
-        impl<Root: FormSchema, T: 'static> ValidationPath<Root> for $definition<Root, T> {
-            fn __included(&self, request: &ValidationRequest<'_, Root>) -> bool {
-                request.includes_address(&root_address().field(self.name()))
-            }
-
-            fn __push(
-                self,
-                sink: &mut ValidationSink<'_, Root>,
-                code: std::borrow::Cow<'static, str>,
-                message: ValidationMessage,
-            ) {
-                sink.push(root_address().field(self.name()), code, message);
-            }
-        }
-    };
-}
-
-impl_definition_validation_path!(FieldDef);
-impl_definition_validation_path!(ChildDef);
-
-impl<Root: FormSchema, T: 'static> ValidationPath<Root> for TotalPath<Root, T> {
-    fn __included(&self, request: &ValidationRequest<'_, Root>) -> bool {
-        request.includes_address(&self.core.address)
-    }
-
-    fn __push(
-        self,
-        sink: &mut ValidationSink<'_, Root>,
-        code: std::borrow::Cow<'static, str>,
-        message: ValidationMessage,
-    ) {
-        sink.push(self.core.address, code, message);
-    }
-}
-
-impl<Root: FormSchema, T: 'static> ValidationPath<Root> for ValidationDynamicPath<'_, Root, T> {
-    fn __included(&self, request: &ValidationRequest<'_, Root>) -> bool {
-        request.includes_dynamic(self.core.session, &self.core.guards, &self.core.address)
-    }
-
-    fn __push(
-        self,
-        sink: &mut ValidationSink<'_, Root>,
-        code: std::borrow::Cow<'static, str>,
-        message: ValidationMessage,
-    ) {
-        sink.push(self.core.address, code, message);
-    }
-}
-
-impl<Root: FormSchema, T: FormSchema> ValidationPath<Root>
-    for ValidationDynamicItemsPath<'_, Root, T>
-{
-    fn __included(&self, request: &ValidationRequest<'_, Root>) -> bool {
-        request.includes_dynamic(self.core.session, &self.core.guards, &self.core.address)
-    }
-
-    fn __push(
-        self,
-        sink: &mut ValidationSink<'_, Root>,
-        code: std::borrow::Cow<'static, str>,
-        message: ValidationMessage,
-    ) {
-        sink.push(self.core.address, code, message);
-    }
-}
-
-impl<Root: FormSchema, T: FormSchema> ValidationPath<Root> for ValidationItemPath<'_, Root, T> {
-    fn __included(&self, request: &ValidationRequest<'_, Root>) -> bool {
-        request.includes_dynamic(
-            self.path.core.session,
-            &self.path.core.guards,
-            &self.path.core.address,
-        )
-    }
-
-    fn __push(
-        self,
-        sink: &mut ValidationSink<'_, Root>,
-        code: std::borrow::Cow<'static, str>,
-        message: ValidationMessage,
-    ) {
-        sink.push(self.path.core.address, code, message);
-    }
-}

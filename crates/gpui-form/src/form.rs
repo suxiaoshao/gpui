@@ -1,5 +1,3 @@
-mod transition;
-
 use std::{
     borrow::Cow,
     collections::HashSet,
@@ -8,7 +6,6 @@ use std::{
 };
 
 use gpui::{Context, EventEmitter};
-use gpui_operation::Transition as _;
 
 use crate::{
     DynamicPath, FormSchema, FormVersion, IntoTotalPath, ModelChange, ModelChangeKind, PathCore,
@@ -17,10 +14,8 @@ use crate::{
     change::{ChangeSet, ControlOrigin},
     schema::SchemaVisitor,
     topology::{CanonicalAddress, SessionId, TopologyEdit, TopologyIndex, root_address},
-    validation::{self, AsyncValidationEffect, AsyncValidationMessage, AsyncValidationRuntime},
+    validation::{self, AsyncValidation},
 };
-
-use self::transition::{Effect, Message, Runtime};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FormRevision(pub(crate) u64);
@@ -47,12 +42,12 @@ pub struct Form<M: FormSchema> {
     baseline_topology: crate::topology::TopologySnapshot,
     pub(crate) drafts: crate::draft::Drafts,
     pub(crate) edit_clock: crate::draft::EditClock,
-    runtime: Runtime,
+    revision: FormRevision,
     topology: TopologyIndex,
     rules: Vec<ValidationRule<M>>,
     started_required: HashSet<PathKey>,
     validation: ValidationReport,
-    async_validation: AsyncValidationRuntime,
+    async_validation: AsyncValidation,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,8 +71,8 @@ impl<M: FormSchema> Form<M> {
     pub fn new(value: M) -> Self {
         let topology = TopologyIndex::new();
         materialize_model(&value, &topology);
-        let runtime = Runtime::new();
-        let version = FormVersion::new(topology.session(), runtime.revision(), 0);
+        let revision = FormRevision::INITIAL;
+        let version = FormVersion::new(topology.session(), revision, 0);
         let mut validation = ValidationReport::default();
         let mut started_required = HashSet::new();
         validation::validate(
@@ -97,12 +92,12 @@ impl<M: FormSchema> Form<M> {
             drafts: Default::default(),
             edit_clock: Default::default(),
             value,
-            runtime,
+            revision,
             topology,
             rules: Vec::new(),
             started_required,
             validation,
-            async_validation: AsyncValidationRuntime::new(),
+            async_validation: AsyncValidation::new(),
         }
     }
 
@@ -121,7 +116,7 @@ impl<M: FormSchema> Form<M> {
     }
 
     pub fn revision(&self) -> FormRevision {
-        self.runtime.revision()
+        self.revision
     }
 
     pub(crate) fn version(&self) -> FormVersion {
@@ -907,7 +902,7 @@ impl<M: FormSchema> Form<M> {
 
     fn emit_draft(&mut self, address: CanonicalAddress, advance: bool, cx: &mut Context<Self>) {
         if advance {
-            self.runtime.advance();
+            self.revision = self.next_revision();
         }
         cx.emit(FormEvent::DraftChanged(ModelChange::new(
             self.revision(),
@@ -927,13 +922,8 @@ impl<M: FormSchema> Form<M> {
         changes: ChangeSet,
         cx: &mut Context<Self>,
     ) {
-        let Effect::Publish(FormEvent::ModelChanged(change)) = self.runtime.transition(
-            Message::<M>::model_applied(kind, self.session(), changes, None),
-        ) else {
-            unreachable!()
-        };
-        cx.emit(FormEvent::SessionChanged(change));
-        cx.notify();
+        let change = self.advance_model_change(kind, changes, None);
+        Self::publish(FormEvent::SessionChanged(change), cx);
     }
 
     fn publish_model(
@@ -943,34 +933,49 @@ impl<M: FormSchema> Form<M> {
         origin: Option<ControlOrigin>,
         cx: &mut Context<Self>,
     ) {
-        let effect = self.runtime.transition(Message::<M>::model_applied(
-            kind,
-            self.session(),
-            changes,
-            origin,
-        ));
-        self.publish(effect, cx);
+        let change = self.advance_model_change(kind, changes, origin);
+        Self::publish(FormEvent::ModelChanged(change), cx);
+    }
+
+    fn advance_model_change(
+        &mut self,
+        kind: ModelChangeKind,
+        changes: ChangeSet,
+        origin: Option<ControlOrigin>,
+    ) -> ModelChange<M> {
+        self.revision = self.next_revision();
+        ModelChange::new(self.revision, kind, self.session(), changes, origin)
     }
 
     fn publish_validation(&mut self, cx: &mut Context<Self>) {
-        let effect = self.runtime.transition(Message::<M>::validation_changed());
-        self.publish(effect, cx);
+        Self::publish(
+            FormEvent::ValidationChanged {
+                revision: self.revision,
+            },
+            cx,
+        );
     }
 
-    fn publish(&mut self, effect: Effect<M>, cx: &mut Context<Self>) {
-        let Effect::Publish(event) = effect;
+    fn publish(event: FormEvent<M>, cx: &mut Context<Self>) {
         cx.emit(event);
         cx.notify();
     }
 
+    fn next_revision(&self) -> FormRevision {
+        FormRevision(
+            self.revision
+                .0
+                .checked_add(1)
+                .expect("form revision overflow"),
+        )
+    }
+
     fn next_version(&self) -> FormVersion {
-        let revision = self
-            .revision()
-            .0
-            .checked_add(1)
-            .map(FormRevision)
-            .expect("form revision overflow");
-        FormVersion::new(self.session(), revision, self.edit_clock.epoch())
+        FormVersion::new(
+            self.session(),
+            self.next_revision(),
+            self.edit_clock.epoch(),
+        )
     }
 
     pub fn start_async_validation<T, Path, Check, CheckFuture>(
@@ -1028,15 +1033,9 @@ impl<M: FormSchema> Form<M> {
             .key(&address)
             .expect("async validation path must be materialized");
         self.cancel_async_rule(&address, &source);
-        let AsyncValidationEffect::Reserved(generation) =
-            self.async_validation
-                .transition(AsyncValidationMessage::Reserve {
-                    address: address.clone(),
-                    rule: source.clone(),
-                })
-        else {
-            unreachable!("reserve always returns a generation")
-        };
+        let generation = self
+            .async_validation
+            .reserve(address.clone(), source.clone());
         let version = self.version();
         let weak_form = cx.entity().downgrade();
         let completion_address = address.clone();
@@ -1055,9 +1054,7 @@ impl<M: FormSchema> Form<M> {
                 );
             });
         });
-        let _ = self
-            .async_validation
-            .transition(AsyncValidationMessage::Attach { generation, task });
+        self.async_validation.attach(generation, task);
         self.publish_validation(cx);
         Ok(())
     }
@@ -1075,16 +1072,7 @@ impl<M: FormSchema> Form<M> {
     ) {
         let current = version.is_current(self.session(), self.revision(), self.edit_clock.epoch())
             && self.topology.key(&address).as_ref() == Some(&key);
-        let AsyncValidationEffect::Completed { accepted } =
-            self.async_validation
-                .transition(AsyncValidationMessage::Complete {
-                    generation,
-                    fresh: current,
-                })
-        else {
-            unreachable!("completion always returns a completion effect")
-        };
-        if !accepted {
+        if !self.async_validation.finish(generation) || !current {
             return;
         }
         let issue = issue.map(|issue| ValidationIssue {
@@ -1105,15 +1093,7 @@ impl<M: FormSchema> Form<M> {
     }
 
     fn cancel_async_rule(&mut self, address: &CanonicalAddress, source: &str) {
-        let AsyncValidationEffect::Cancelled(generations) =
-            self.async_validation
-                .transition(AsyncValidationMessage::CancelRule {
-                    address: address.clone(),
-                    rule: source.to_owned().into(),
-                })
-        else {
-            unreachable!("cancellation always returns cancelled generations")
-        };
+        let generations = self.async_validation.cancel_rule(address, source);
         self.validation.remove_async_generations(&generations);
         self.validation.issues.retain(|issue| {
             !(issue.address == *address && matches!(&issue.source, ValidationSource::Async(rule) if rule.as_ref() == source))
@@ -1130,12 +1110,7 @@ impl<M: FormSchema> Form<M> {
     }
 
     fn cancel_all_async_validation(&mut self) {
-        let AsyncValidationEffect::Cancelled(generations) = self
-            .async_validation
-            .transition(AsyncValidationMessage::CancelAll)
-        else {
-            unreachable!("cancellation always returns cancelled generations")
-        };
+        let generations = self.async_validation.cancel_all();
         self.validation.remove_async_generations(&generations);
     }
 }

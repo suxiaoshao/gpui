@@ -46,8 +46,3 @@ let heatmap = ActivityHeatmap::new(
 ```
 
 The caller owns the date range and time-zone conversion, localized month and legend labels, exact number formatting, caption, and complete accessibility summary. The component requires a non-empty contiguous series and reports date-range overflow explicitly.
-
-## Development
-
-- [Development plan index](docs/dev/README.md)
-- [Issue #189 owner plan](docs/dev/issue-189/README.md)

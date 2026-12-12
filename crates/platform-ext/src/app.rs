@@ -66,44 +66,59 @@ pub fn current_mouse_location() -> Option<(f32, f32)> {
     None
 }
 
-#[cfg(target_os = "macos")]
-pub fn current_mouse_display_id() -> Option<u64> {
-    let mtm = MainThreadMarker::new()?;
-    let point = NSEvent::mouseLocation();
-    let screens = NSScreen::screens(mtm);
-    for screen in &screens {
-        let frame = screen.frame();
-        let max_x = frame.origin.x + frame.size.width;
-        let max_y = frame.origin.y + frame.size.height;
-        if point.x >= frame.origin.x
-            && point.x < max_x
-            && point.y >= frame.origin.y
-            && point.y < max_y
-        {
-            return Some(u64::from(screen.CGDirectDisplayID()));
+/// A display's native identity in the current display configuration.
+///
+/// GPUI uses the same value for its `DisplayId` on macOS (`CGDirectDisplayID`)
+/// and Windows (`HMONITOR`). Never use this value as a display list index.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct NativeDisplayId(u64);
+
+impl NativeDisplayId {
+    /// Returns the value to compare with `u64::from(display.id())` in GPUI.
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// Returns the display under the pointer on macOS and Windows.
+///
+/// Returns `None` if the lookup fails, off the main thread on macOS, or on
+/// other platforms including Linux. Match the ID against the current displays
+/// before using it, since the display configuration can change.
+pub fn pointer_display() -> Option<NativeDisplayId> {
+    #[cfg(target_os = "macos")]
+    {
+        let mtm = MainThreadMarker::new()?;
+        let point = NSEvent::mouseLocation();
+        let screens = NSScreen::screens(mtm);
+        for screen in &screens {
+            let frame = screen.frame();
+            let max_x = frame.origin.x + frame.size.width;
+            let max_y = frame.origin.y + frame.size.height;
+            if point.x >= frame.origin.x
+                && point.x < max_x
+                && point.y >= frame.origin.y
+                && point.y < max_y
+            {
+                return Some(NativeDisplayId(u64::from(screen.CGDirectDisplayID())));
+            }
         }
+        None
     }
-    None
-}
-
-#[cfg(target_os = "windows")]
-pub fn current_mouse_display_id() -> Option<u64> {
-    let mut point = POINT::default();
-    unsafe { GetCursorPos(&mut point).ok()? };
-    let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) };
-    if monitor.is_invalid() {
-        return None;
+    #[cfg(target_os = "windows")]
+    {
+        let mut point = POINT::default();
+        unsafe { GetCursorPos(&mut point).ok()? };
+        let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) };
+        (!monitor.is_invalid()).then_some(NativeDisplayId(monitor.0 as u64))
     }
-
-    // GPUI's Windows DisplayId is the native handle, not an enumeration index.
-    Some(monitor.0 as u64)
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn current_mouse_display_id() -> Option<u64> {
-    None
-}
-
+/// Sets the application icon from image data on the macOS main thread.
 #[cfg(target_os = "macos")]
 pub fn set_application_icon_from_bytes(icon_bytes: &[u8]) -> Result<(), PlatformExtError> {
     let ns_app = NSApplication::sharedApplication(
@@ -118,9 +133,10 @@ pub fn set_application_icon_from_bytes(icon_bytes: &[u8]) -> Result<(), Platform
     Ok(())
 }
 
+/// Returns [`PlatformExtError::Unsupported`] outside macOS.
 #[cfg(not(target_os = "macos"))]
 pub fn set_application_icon_from_bytes(_: &[u8]) -> Result<(), PlatformExtError> {
-    Ok(())
+    Err(PlatformExtError::Unsupported)
 }
 
 /// Select a compiled app icon on the main thread; None restores the bundle default.
@@ -172,6 +188,7 @@ pub fn set_application_language_override(locale: Option<&str>) {
     }
 }
 
+/// Registers a main menu item's submenu as the macOS Window menu.
 #[cfg(target_os = "macos")]
 pub fn set_windows_menu_from_main_menu_index(index: usize) -> Result<(), PlatformExtError> {
     let ns_app = NSApplication::sharedApplication(
@@ -191,9 +208,10 @@ pub fn set_windows_menu_from_main_menu_index(index: usize) -> Result<(), Platfor
     Ok(())
 }
 
+/// Returns [`PlatformExtError::Unsupported`] outside macOS.
 #[cfg(not(target_os = "macos"))]
 pub fn set_windows_menu_from_main_menu_index(_: usize) -> Result<(), PlatformExtError> {
-    Ok(())
+    Err(PlatformExtError::Unsupported)
 }
 
 /// A retained foreground target for restoring focus after a utility window hides.
@@ -328,8 +346,8 @@ impl FrontmostApp {
     }
 }
 
-/// Set the Dock's unread conversation count. Zero removes the badge.
-/// Platforms without a Dock expose the count through the application's tray menu.
+/// Sets the macOS Dock badge count. Zero removes the badge.
+/// Returns [`PlatformExtError::Unsupported`] outside macOS.
 pub fn set_badge_count(count: usize) -> Result<(), PlatformExtError> {
     #[cfg(target_os = "macos")]
     {
@@ -338,12 +356,17 @@ pub fn set_badge_count(count: usize) -> Result<(), PlatformExtError> {
         );
         let label = (count > 0).then(|| objc2_foundation::NSString::from_str(&count.to_string()));
         app.dockTile().setBadgeLabel(label.as_deref());
+        Ok(())
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = count;
-    Ok(())
+    {
+        let _ = count;
+        Err(PlatformExtError::Unsupported)
+    }
 }
-/// A single informational attention request; never activates the application.
+
+/// Requests attention once without activating the application.
+/// Returns [`PlatformExtError::Unsupported`] outside macOS.
 pub fn request_attention() -> Result<(), PlatformExtError> {
     #[cfg(target_os = "macos")]
     {
@@ -351,8 +374,10 @@ pub fn request_attention() -> Result<(), PlatformExtError> {
             MainThreadMarker::new().ok_or(PlatformExtError::MainThreadUnavailable)?,
         );
         app.requestUserAttention(objc2_app_kit::NSRequestUserAttentionType::InformationalRequest);
+        Ok(())
     }
-    Ok(())
+    #[cfg(not(target_os = "macos"))]
+    Err(PlatformExtError::Unsupported)
 }
 
 /// Request the notification badge capability. AppKit's Dock label obeys this

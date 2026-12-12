@@ -28,6 +28,7 @@ feiwen-query.workspace = true
 app-i18n.workspace = true
 # ui
 gpui-kit.workspace = true
+gpui-store.workspace = true
 gpui-lucide.workspace = true
 app-theme = { workspace = true, default-features = false, features = ["system-accent"] }
 fluent-bundle = "0.16.0"
