@@ -15,15 +15,13 @@ use crate::{
     topology::{CanonicalAddress, SessionId, TopologyIndex, TopologySnapshot},
 };
 
+mod async_checks;
 mod rules;
 pub(crate) use rules::RuleOwner;
 pub use rules::{RuleId, RuleRegistrationError, ValidationRule};
-mod transition;
 mod trigger;
 
-pub(crate) use transition::{
-    AsyncValidationRuntime, Effect as AsyncValidationEffect, Message as AsyncValidationMessage,
-};
+pub(crate) use async_checks::AsyncValidation;
 pub use trigger::ValidationTrigger;
 
 #[derive(Clone, Debug, PartialEq)]
