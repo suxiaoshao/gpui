@@ -1,41 +1,24 @@
-# Workspace development plans
+# Workspace 开发索引
 
-## Architecture
+## 应用与共享能力
 
-- [Coding Guides 对齐与功能 crate 拆分](issue-255/README.md)：三个应用的能力边界、文本与生命周期、布局，以及官方 skills 管理和项目规则同步。
+应用入口负责启动、窗口、导航与功能组合。业务能力在各应用的 `crates/` 下实现，依赖方向从入口指向功能 crate。跨应用能力放在仓库根目录的 [crates](../../crates/)。
 
-## Workspace cleanup
-
-- [Jaco 退役与仓库边界](jaco-retirement/README.md)：已删除范围、共享能力保留边界与实际检查结果。
-
-## Dependency upgrade plans
-
-- [GPUI Kit 0.7.0、依赖更新与正文查找](dependency-refresh-0.7.0/README.md)：版本迁移、上游替代、直接依赖盘点与正文查找验证；输入资源和问卷由应用的 #243 文档记录。
-
-- [2026-09：Workspace 依赖更新与官方 skill 接入](dependency-refresh-2026-09/README.md)：全项目依赖版本盘点、GPUI 配套升级、官方 skill 安装及旧资料镜像替换。
-- [Issue #215：GPUI Kit 与依赖升级](issue-215/README.md)：发布包替代 Git 来源、应用与共享 crate 迁移、skill/文档同步的实施计划。
-
-## Gupi
-
-Gupi 的设计与后续开发见[独立项目文档](https://github.com/suxiaoshao/gupi/tree/main/docs/dev)。
-
-## Feature plans
-
-| Issue | 入口 |
+| 应用 | 功能边界 |
 | --- | --- |
-| [#200](https://github.com/suxiaoshao/gpui/issues/200) HTTP Client Response 音频迁移与 GStreamer 删除 | [issue-200/README.md](issue-200/README.md) |
-| [#199](https://github.com/suxiaoshao/gpui/issues/199) form owner、app store/form/operation 与 Transition 重构 | [issue-199/README.md](issue-199/README.md) |
-| [#175](https://github.com/suxiaoshao/gpui/issues/175) previous typed form delivery | [issue-175/README.md](issue-175/README.md) |
+| [Feiwen](../../app/feiwen/README.md) | `feiwen-data` 提供数据库与目录服务，`feiwen-fetch` 负责抓取和写入，`feiwen-query` 负责查询与结果展示。 |
+| [HTTP Client](../../app/http-client/README.md) | `http-client-core` 负责传输与原始响应，`http-client-request` 负责编辑、校验与发送，`http-client-response` 负责预览和保存。 |
+| [Novel Download](../../app/novel-download/README.md) | `novel-download-feature` 负责表单、源解析、下载与输出。 |
 
-## Framework migrations
+Gupi 的应用设计见[独立仓库的开发文档](https://github.com/suxiaoshao/gupi/tree/main/docs/dev)。
 
-这里仅登记跨 workspace 的迁移批次。每次框架迁移使用独立的目标版本或 Git hash 标识，
-不会用一个无版本文件覆盖历史计划；具体 app/crate 的实现内容放在各自的 `docs/dev`。
+## 共享库指南
 
-- [2026-07-21：gpui-1a246efd-component-5b45bcb](migrations/gpui-1a246efd-component-5b45bcb/README.md)：该批次的依赖证据、迁移顺序与发布边界。
+- [Operation](../../crates/gpui-operation/docs/guide.zh-CN.md) 管理异步操作、重试和迟到结果。
+- [Store](../../crates/gpui-store/docs/guide.zh-CN.md) 负责状态读取、选择和订阅。
+- [Form](../../crates/gpui-form/docs/guide.zh-CN.md) 管理编辑会话与校验，配套提供[派生宏](../../crates/gpui-form-macros/docs/guide.zh-CN.md)和[控件适配器](../../crates/gpui-form-gpui-component/docs/guide.zh-CN.md)。
+- [Heatmap](../../crates/gpui-heatmap/README.zh-CN.md) 展示连续日期的活动数据。
 
-## 目录约定
+## 开发与验证
 
-计划位置和拆分规则见 [开发文档规范](../../.agents/skills/implementation-plan-design/references/documentation-layout.md)。
-索引只保留入口和用途，进度与验证结果由对应计划维护。历史迁移批次保留原路径和目标标识。
-历史 `migrations/<target-id>` 使用明确版本或 Git hash 标识；新目标另建批次，不覆盖旧批次。
+[项目约定](../../AGENTS.md)说明工具链和验证方式。[HTTP Client Test Server](../../crates/http-client-test-server/docs/README.md) 提供本地重定向验证示例。需要跨模块记录设计时，参照[开发文档规范](../../.agents/skills/implementation-plan-design/references/documentation-layout.md)。

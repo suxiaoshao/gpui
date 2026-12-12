@@ -46,8 +46,3 @@ let heatmap = ActivityHeatmap::new(
 ```
 
 调用方负责日期范围和时区转换、本地化月份与图例文案、精确数字格式、caption，以及完整的整图无障碍摘要。组件要求输入非空的连续日期序列，并明确返回日期范围越界错误。
-
-## 开发
-
-- [开发计划索引](docs/dev/README.md)
-- [Issue #189 owner 计划](docs/dev/issue-189/README.md)
