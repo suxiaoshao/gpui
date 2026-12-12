@@ -3197,6 +3197,7 @@ dependencies = [
  "fluent-bundle",
  "gpui-kit",
  "gpui-lucide",
+ "gpui-store",
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
@@ -3209,7 +3210,6 @@ dependencies = [
  "duckdb",
  "gpui-kit",
  "gpui-operation",
- "gpui-store",
  "r2d2",
  "thiserror 2.0.21",
  "tracing",
@@ -3252,6 +3252,7 @@ dependencies = [
  "gpui-kit",
  "gpui-lucide",
  "gpui-operation",
+ "gpui-store",
  "pinyin",
  "tracing",
 ]

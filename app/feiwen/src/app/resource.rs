@@ -27,12 +27,11 @@ impl DatabaseResourcePage {
 
 impl RenderOnce for DatabaseResourcePage {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (phase, problem) = database::store(cx).read(cx, |resource| {
-            (
-                resource.phase(),
-                resource.problem().map(ToString::to_string),
-            )
-        });
+        let resource = database::entity(cx).read(cx);
+        let (phase, problem) = (
+            resource.phase(),
+            resource.problem().map(ToString::to_string),
+        );
         let i18n = cx.global::<I18n>();
         v_flex()
             .size_full()

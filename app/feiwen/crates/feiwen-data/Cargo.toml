@@ -8,7 +8,6 @@ publish = false
 # ui
 gpui-kit.workspace = true
 gpui-operation = { workspace = true, features = ["tracing"] }
-gpui-store.workspace = true
 
 # err
 thiserror = "2.0.21"

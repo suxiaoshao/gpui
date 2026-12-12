@@ -2,6 +2,7 @@ use feiwen_fetch::FetchView;
 use feiwen_query::QueryView;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
+use gpui_store::ObserveExt as _;
 use tracing::{Level, event};
 
 use super::resource::{DatabaseResourcePage, notify_backup_completed};
@@ -35,6 +36,8 @@ impl WorkspaceView {
         let fetch_view = workspace_cx.new(|cx| FetchView::new(window, cx));
         let query_view = workspace_cx.new(|cx| QueryView::new(window, cx));
         apply_current_theme(window, workspace_cx);
+        let database = feiwen_data::database::entity(workspace_cx);
+        let catalog = feiwen_data::catalog::entity(workspace_cx);
         let _subscriptions = vec![
             workspace_cx.observe(&query_view, |_, _, cx| {
                 cx.notify();
@@ -54,10 +57,9 @@ impl WorkspaceView {
                     cx.notify();
                 }
             }),
-            feiwen_data::database::store(workspace_cx)
-                .observe(workspace_cx, |_, _, cx| cx.notify()),
-            feiwen_data::database::store(workspace_cx).observe_select_in(
-                workspace_cx,
+            workspace_cx.observe_now(&database, |_, _, cx| cx.notify()),
+            workspace_cx.observe_select_in(
+                &database,
                 window,
                 |resource: &feiwen_data::database::DatabaseResource| resource.completed_backup(),
                 |_, backup, window, cx| {
@@ -66,7 +68,7 @@ impl WorkspaceView {
                     }
                 },
             ),
-            feiwen_data::catalog::store(workspace_cx).observe(workspace_cx, |_, _, cx| cx.notify()),
+            workspace_cx.observe_now(&catalog, |_, _, cx| cx.notify()),
             workspace_cx.observe_window_appearance(window, |_state, window, cx| {
                 apply_current_theme(window, cx);
                 cx.refresh_windows();

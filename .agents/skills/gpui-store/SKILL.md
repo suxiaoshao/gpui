@@ -7,9 +7,9 @@ description: Implement or modify gpui-store and its deliberate application integ
 
 Use the [README](../../../crates/gpui-store/README.md) and [guide](../../../crates/gpui-store/docs/guide.md) for current APIs, then inspect the affected code and consumers.
 
-- Store owns authoritative in-memory state and publication. Applications own I/O, tasks, persistence and recovery; Form owns editable sessions.
-- Selectors are pure read-only projections. Retain subscriptions in their owner. A whole-store observer holds a borrow; defer mutations that would re-enter that Store.
-- `update_if` does not undo changes: returning `Unchanged` promises no observable mutation occurred.
-- Catalog changes do not silently rewrite Form values. Keep persistence and optimistic-update policy in the application.
+- Keep authoritative state in a GPUI entity. Applications own I/O, persistence and recovery. Form owns editable sessions.
+- Use `ObserveExt` on the observing owner's context when initial delivery is needed. Retain subscriptions in that owner and use window variants for window-bound effects.
+- Whole observations deliver an entity handle. Finish reading before writing back. Selectors are pure projections, and their callbacks run after the source borrow ends. Guard write-back so later notifications converge.
+- Publish coherent changes with `cx.notify()`. Catalog observers can refresh options while the Form controls its own values and draft lifecycle.
 
-API changes cover affected publication/observation behavior and subscription lifetimes. Keep changed public English/Chinese docs aligned.
+Cover changed observation behavior and lifetimes. Keep the English and Chinese guides aligned.
