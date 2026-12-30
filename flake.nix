@@ -105,6 +105,7 @@
                 hash = "sha256-cmqo71c8CK46ch7VN96kUHC9I/Uxs2mltlA09ONVMic=";
               };
               nativeBuildInputs = lib.remove pkgs.autoreconfHook previousAttrs.nativeBuildInputs ++ [
+                pkgs.gettext
                 pkgs.meson
                 pkgs.ninja
               ];
