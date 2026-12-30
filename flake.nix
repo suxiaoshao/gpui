@@ -121,7 +121,7 @@
                 "-Dxml-backend=expat"
               ];
               postPatch = ''
-                patchShebangs --build build-aux conf.d fc-case fc-genericfamily fc-lang test
+                patchShebangs --build .
                 # Keep the system configuration path while installing into the store.
                 substituteInPlace meson.build \
                   --replace-fail "conf.set_quoted('FONTCONFIG_PATH', fc_baseconfigdir)" "conf.set_quoted('FONTCONFIG_PATH', '/etc/fonts')"
