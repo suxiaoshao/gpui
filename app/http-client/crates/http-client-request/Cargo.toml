@@ -23,10 +23,10 @@ mime = "0.3.18"
 mime_guess = "2.0.5"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 bytes = "1.12.2"
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 
 # log
-tracing = "0.1.44"
+tracing = "0.1.45"
 
 
 [dev-dependencies]

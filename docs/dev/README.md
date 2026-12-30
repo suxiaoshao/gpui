@@ -22,3 +22,11 @@ Gupi 的应用设计见[独立仓库的开发文档](https://github.com/suxiaosh
 ## 开发与验证
 
 [项目约定](../../AGENTS.md)说明工具链和验证方式。[HTTP Client Test Server](../../crates/http-client-test-server/docs/README.md) 提供本地重定向验证示例。需要跨模块记录设计时，参照[开发文档规范](../../.agents/skills/implementation-plan-design/references/documentation-layout.md)。
+
+### 依赖基线
+
+[根 manifest](../../Cargo.toml)将 Kit、Component 和 Assets 固定为 1.2.0，直接使用官方 GPUI 0.3.0。应用统一从 `gpui_kit` 接入；Kit 内部仍可使用 `gpui-pre-macros`，它和官方 GPUI 的宏不引入第二套窗口运行时。升级时用 `cargo tree --locked -e features -i gpui@0.3.0` 按发行目标核对已启用的后端，用 `cargo tree --locked --target all -d` 核对跨目标与可选依赖。
+
+Linux 三个应用都经无障碍和门户组件使用 zbus 5.x，并经凭据存储或门户组件使用 6.x。两代由上游约束决定，保留各自安全修复，Cargo.lock 内 zbus 5.x 至少为 5.19.2、6.x 至少为 6.10.0、zvariant 至少为 5.15.2。macOS 和 Windows 的普通应用依赖不走这几条 D-Bus 路径。`syn` 1/2/3 分别见于部分派生宏、常用过程宏和 Form 派生。Windows 绑定随各平台依赖保留各自版本。
+
+[Nix 开发环境](../../flake.nix)从同一频道提供三个 devShell，并共用 [Rust 工具链声明](../../rust-toolchain.toml)。CMake、Vulkan Headers/Loader 和 FreeType 使用覆盖。Linux 的 Fontconfig 2.19 用 Meson/Ninja 构建，离线运行测试，保留系统字体配置与缓存路径。频道配方跟上版本后再移除对应覆盖。Nix 的 Apple silicon 开发环境使用 macOS 14.0 部署目标和 14.4 SDK。发行包按各平台原生打包流程生成，macOS 最低系统从包内 Mach-O 的部署目标核对。

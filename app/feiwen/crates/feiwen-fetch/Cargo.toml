@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 app-i18n.workspace = true
 feiwen-data.workspace = true
 # ui
@@ -17,13 +17,13 @@ gpui-store.workspace = true
 gpui-lucide.workspace = true
 
 # http
-reqwest = {version = "0.13.5",features=["query"]}
+reqwest = {version = "0.13.6",features=["query"]}
 http = "1.6.0"
 
 # async
 async-channel = "2.5.0"
 async-compat = "0.2.7"
-tokio = { version = "1.54.1", features = ["sync", "time"] }
+tokio = { version = "1.55.1", features = ["sync", "time"] }
 
 # html
 scraper = "0.29.0"
@@ -31,10 +31,10 @@ nom = "8.0.0"
 url = "2.5.9"
 
 # log
-tracing = "0.1.44"
+tracing = "0.1.45"
 
 
 [dev-dependencies]
 duckdb = { version = "1.20001.0", features = ["bundled", "parquet", "r2d2"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
-tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "time"] }
+tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt", "time"] }

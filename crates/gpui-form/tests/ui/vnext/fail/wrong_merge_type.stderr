@@ -15,5 +15,7 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/lifecycle.rs
   |
+  | impl MergePlan {
+...
   |     pub fn merge_with<T: Clone + PartialEq>(
   |            ^^^^^^^^^^

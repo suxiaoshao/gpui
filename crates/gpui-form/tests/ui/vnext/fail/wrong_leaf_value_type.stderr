@@ -9,6 +9,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/path.rs
    |
+   | impl<Root: FormSchema, T: Clone + PartialEq + 'static> FieldDef<Root, T> {
+...
    |     pub fn set(
    |            ^^^
 help: try using a conversion method

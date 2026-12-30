@@ -21,7 +21,7 @@ Feiwen novel metadata.
 category = "DeveloperTool"
 
 [dependencies]
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 feiwen-data.workspace = true
 feiwen-fetch.workspace = true
 feiwen-query.workspace = true
@@ -35,8 +35,8 @@ fluent-bundle = "0.16.0"
 dirs-next = "2.0.0"
 
 # log
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["local-time"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["local-time"] }
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

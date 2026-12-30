@@ -2,10 +2,10 @@
   "nodes": {
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796465000,
-        "narHash": "sha256-XLk/3XG8HewsCup96zvoSelliDgIY5J/uQJTBHFRLLk=",
+        "lastModified": 1798433153,
+        "narHash": "sha256-QrYslaqZivGIsnmrhSal4Jb/S4zR0DQvNH4F2uDWxG0=",
         "ref": "nixos-26.11",
-        "rev": "c8885d2a398f53541d10ffc942829889bb43c941",
+        "rev": "c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/NixOS/nixpkgs"
@@ -30,10 +30,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796734815,
-        "narHash": "sha256-16u9PWMkrOfMsOO8p2urejRYNYy7N71Dotu7C5t1x08=",
+        "lastModified": 1798535976,
+        "narHash": "sha256-s2Rb9doqtgLWQ9nxrZ62fyJp6yvMp1mOjMp8+hIFBgU=",
         "ref": "master",
-        "rev": "00937cecb042acd8f76a06824f4af5c2fad1b043",
+        "rev": "1f26bb4b0f4cecf7c26719a27b80a581808b037b",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/oxalica/rust-overlay"

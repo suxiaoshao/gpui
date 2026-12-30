@@ -41,10 +41,7 @@ impl HttpTransport {
         let client = builder
             .redirect(Policy::none())
             .referer(false)
-            .no_gzip()
-            .no_brotli()
-            .no_deflate()
-            .no_zstd()
+            .no_decompression()
             .build()
             .map_err(|error| Arc::new(RequestProblem::transport(error.without_url())));
         Self { client }
