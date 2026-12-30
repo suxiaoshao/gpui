@@ -1,5 +1,5 @@
 use gpui::{
-    AppContext, Context, Entity, EntityInputHandler, IntoElement, ParentElement, Render,
+    AppContext, Context, Entity, EntityInputHandler, Focusable, IntoElement, ParentElement, Render,
     Subscription, TestAppContext, Window,
 };
 use gpui_component::{
@@ -179,6 +179,46 @@ fn same_frame_total_native_edits(cx: &mut TestAppContext) {
 fn same_frame_dynamic_native_edits(cx: &mut TestAppContext) {
     same_frame_native_edits(cx, true);
 }
+
+#[gpui::test]
+fn integer_page_keys_apply_each_step_and_stop_at_the_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    let mut owner = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| Harness::new(false, window, cx));
+        owner = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let owner = owner.unwrap();
+    visual.update(|window, cx| {
+        let this = owner.read(cx);
+        let integer = (**this.integer.as_ref().unwrap()).clone();
+        let focus = this.integer_editor.focus_handle(cx);
+        integer.update(cx, |state, _| {
+            state.set_policy(state.policy().min(0).max(12)).unwrap();
+        });
+        focus.focus(window, cx);
+        window.draw(cx).clear(cx);
+    });
+    for (key, value) in [
+        ("pageup", 10),
+        ("pageup", 12),
+        ("pagedown", 2),
+        ("pagedown", 0),
+    ] {
+        visual.simulate_keystrokes(key);
+        visual.run_until_parked();
+        visual.update(|_, cx| {
+            let this = owner.read(cx);
+            assert_eq!(Model::ROOT.get(&this.form, cx).count, value);
+            assert_eq!(
+                this.integer_editor.read(cx).value().as_ref(),
+                value.to_string()
+            );
+        });
+    }
+}
+
 fn same_frame_native_edits(cx: &mut TestAppContext, dynamic: bool) {
     cx.update(gpui_component::init);
     let mut owner = None;

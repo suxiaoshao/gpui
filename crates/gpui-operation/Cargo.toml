@@ -9,7 +9,7 @@ default = []
 tracing = ["dep:tracing"]
 
 [dependencies]
-tracing = { version = "0.1.44", optional = true }
+tracing = { version = "0.1.45", optional = true }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

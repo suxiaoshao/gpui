@@ -10,7 +10,7 @@ url = "2.5.9"
 http = "1.6.0"
 mime = "0.3.18"
 async-channel = "2.5.0"
-async-compression = { version = "0.4.54", default-features = false, features = [
+async-compression = { version = "0.4.56", default-features = false, features = [
   "tokio",
   "brotli",
   "gzip",
@@ -20,7 +20,7 @@ async-compression = { version = "0.4.54", default-features = false, features = [
 bytes = "1.12.2"
 encoding_rs = "0.8.44"
 futures-util = "0.3.34"
-reqwest = { version = "0.13.5", default-features = false, features = [
+reqwest = { version = "0.13.6", default-features = false, features = [
   "rustls",
   "http2",
   "multipart",
@@ -28,9 +28,9 @@ reqwest = { version = "0.13.5", default-features = false, features = [
   "system-proxy",
 ] }
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["fs", "io-util", "time"] }
+tokio = { version = "1.55.1", features = ["fs", "io-util", "time"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread"] }
+tokio = { version = "1.55.1", features = ["macros", "net", "rt-multi-thread"] }

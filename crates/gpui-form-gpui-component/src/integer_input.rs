@@ -99,18 +99,19 @@ where
         let step_subscription = cx.subscribe_in(
             &editor,
             window,
-            |this, _, event: &NumberInputEvent, window, cx| {
-                let NumberInputEvent::Step(action) = event;
-                let next = match action {
-                    StepAction::Increment => this.value.checked_add(this.policy.step),
-                    StepAction::Decrement => this.value.checked_sub(this.policy.step),
-                };
-                if let Some(next) = next.filter(|value| this.policy.contains(*value)) {
-                    cx.defer_in(window, move |state, window, cx| {
+            |_, _, event: &NumberInputEvent, window, cx| {
+                let NumberInputEvent::Step(action) = *event;
+                cx.defer_in(window, move |state, window, cx| {
+                    // Page Up/Down can emit several steps before any write takes effect.
+                    let next = match action {
+                        StepAction::Increment => state.value.checked_add(state.policy.step),
+                        StepAction::Decrement => state.value.checked_sub(state.policy.step),
+                    };
+                    if let Some(next) = next.filter(|value| state.policy.contains(*value)) {
                         state.set_value(next, window, cx);
                         state.emit_edit(next.to_string(), cx);
-                    });
-                }
+                    }
+                });
             },
         );
 

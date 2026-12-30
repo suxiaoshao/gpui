@@ -15,10 +15,10 @@ fluent-bundle = "0.16.0"
 unic-langid = "0.9.6"
 
 # error
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 
 # http
-reqwest = { version = "0.13.5", features = [
+reqwest = { version = "0.13.6", features = [
     "gzip",
     "charset",
     "query",
@@ -37,10 +37,10 @@ smol = "2.0.2"
 tempfile = "3.27.0"
 
 # log
-tracing = "0.1.44"
+tracing = "0.1.45"
 
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 http-client-test-server = { path = "../../../../crates/http-client-test-server" }
-tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }
+tokio = { version = "1.55.1", features = ["macros", "rt", "time"] }
