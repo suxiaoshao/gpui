@@ -121,7 +121,7 @@
                 "-Dxml-backend=expat"
               ];
               postPatch = ''
-                patchShebangs --build build-aux conf.d test
+                patchShebangs --build build-aux conf.d fc-case fc-genericfamily fc-lang test
                 # Keep the system configuration path while installing into the store.
                 substituteInPlace meson.build \
                   --replace-fail "conf.set_quoted('FONTCONFIG_PATH', fc_baseconfigdir)" "conf.set_quoted('FONTCONFIG_PATH', '/etc/fonts')"
@@ -135,7 +135,10 @@
                 install -m644 ../doc/*.1 "$bin/share/man/man1/"
                 install -m644 ../doc/fonts-conf.5 "$bin/share/man/man5/"
               ''
-              + lib.replaceStrings [ "rm -r $bin/share/man/man3" ] [ "" ] previousAttrs.postInstall;
+              # The XSLT rewrite preserves the DTD URN without needing to load it.
+              +
+                lib.replaceStrings [ "xsltproc " "rm -r $bin/share/man/man3" ] [ "xsltproc --novalid " "" ]
+                  previousAttrs.postInstall;
             }
           );
           # Metal comes from the selected host Xcode, not Nix's SDK-only xcrun.
